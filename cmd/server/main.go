@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/pem"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -26,6 +27,7 @@ import (
 	"github.com/kardianos/service"
 
 	"prognext/internal/e2e"
+	"prognext/internal/netx"
 	"prognext/internal/proto"
 	"prognext/internal/server"
 )
@@ -166,6 +168,74 @@ func ensureAdmin(db *server.DB, dir string, reset bool) error {
 	return nil
 }
 
+// secureDataDir veri klasörünü (veritabanı, sertifika anahtarı, ilk parola) yalnızca
+// SYSTEM ve Yöneticilerin erişebileceği hale getirir. ProgramData varsayılanda Kullanıcılara okuma verir.
+func secureDataDir() {
+	dir := dataDir()
+	os.MkdirAll(dir, 0700)
+	run := func(args ...string) {
+		if out, err := exec.Command("icacls", args...).CombinedOutput(); err != nil {
+			log.Printf("icacls %v: %v %s", args, err, out)
+		}
+	}
+	run(dir, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q")
+	run(dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/Q")
+	run(filepath.Join(dir, "*"), "/reset", "/T", "/C", "/Q")
+}
+
+// printInfo kurulum betiği ve yönetici için özet bilgi yazar.
+func printInfo(s service.Service) {
+	dir := dataDir()
+	durum := map[service.Status]string{service.StatusRunning: "çalışıyor", service.StatusStopped: "durdu"}
+	st, err := s.Status()
+	ds := durum[st]
+	if err != nil || ds == "" {
+		ds = "kurulu değil"
+	}
+	cfg, _ := loadConfigRO(dir)
+	listen := ":8443"
+	certFile := filepath.Join(dir, "sunucu.crt")
+	if cfg != nil {
+		listen = cfg.Listen
+		if cfg.CertFile != "" {
+			certFile = cfg.CertFile
+		}
+	}
+	fmt.Println("ProgNEXT Sunucu", proto.Version)
+	fmt.Println("  Servis        :", ds)
+	fmt.Println("  Veri klasörü  :", dir)
+	fmt.Println("  Dinleme       :", listen)
+	if b, err := os.ReadFile(certFile); err == nil {
+		if blk, _ := pem.Decode(b); blk != nil {
+			fp := netx.CertFingerprint(blk.Bytes)
+			var parts []string
+			for i := 0; i < len(fp); i += 2 {
+				parts = append(parts, fp[i:i+2])
+			}
+			fmt.Println("  Parmak izi    :", strings.Join(parts, ":"))
+		}
+	} else {
+		fmt.Println("  Parmak izi    : (sertifika henüz oluşmadı; servis ilk başlatılınca üretilir)")
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "ilk-yonetici-parolasi.txt")); err == nil {
+		fmt.Println()
+		fmt.Println("  İlk yönetici hesabı (giriş yapıp parolayı değiştirin, sonra dosyayı silin):")
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			fmt.Println("   ", strings.TrimSpace(l))
+		}
+	}
+}
+
+// loadConfigRO ayar dosyasını oluşturmadan okur.
+func loadConfigRO(dir string) (*Config, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "sunucu.json"))
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{Listen: ":8443"}
+	return c, json.Unmarshal(b, c)
+}
+
 func main() {
 	flag.Parse()
 	svcConfig := &service.Config{
@@ -201,11 +271,19 @@ func main() {
 				log.Fatal(err)
 			}
 			return
+		case "bilgi":
+			printInfo(s)
+			return
 		case "install":
-			if err := s.Install(); err != nil {
-				log.Fatal(err)
+			if st, _ := s.Status(); st == service.StatusUnknown {
+				if err := s.Install(); err != nil {
+					log.Fatal(err)
+				}
+			} else {
+				fmt.Println("Servis zaten kurulu; yalnızca başlatılıyor.")
 			}
 			cfg, _ := func() (*Config, error) { os.MkdirAll(dataDir(), 0700); return loadConfig(dataDir()) }()
+			secureDataDir()
 			port := "8443"
 			if cfg != nil {
 				if i := strings.LastIndex(cfg.Listen, ":"); i >= 0 {
@@ -218,8 +296,10 @@ func main() {
 			if err != nil {
 				log.Printf("güvenlik duvarı kuralı eklenemedi: %v %s", err, out)
 			}
-			if err := s.Start(); err != nil {
-				log.Fatal(err)
+			if st, _ := s.Status(); st != service.StatusRunning {
+				if err := s.Start(); err != nil {
+					log.Fatal(err)
+				}
 			}
 			fmt.Println("Servis kuruldu ve başlatıldı. Yönetici parolası:", filepath.Join(dataDir(), "ilk-yonetici-parolasi.txt"))
 			return

@@ -15,6 +15,11 @@ Kendi sunucunuzda çalışan, açık kaynak uzak masaüstü sistemi (Windows). G
 - Gözetimsiz modda ayar dosyası `%ProgramData%\ProgNEXT\Ajan` altında yalnızca SYSTEM/Yöneticiler tarafından okunabilir; servis exe'si `Program Files\ProgNEXT` altına kopyalanır.
 
 ## 1. Sunucu kurulumu (Windows Server)
+> **Kolay yol:** `tools\build.ps1` → `dist\ProgNEXT-Sunucu-<sürüm>.zip`. Zip'i sunucuya açıp
+> **`ProgNEXT-Sunucu-Kur.bat`**'a çift tıklayın (kurulum ve sonraki güncellemeler aynı betikle).
+> Ayrıntılı kılavuz: [tools/sunucu/SUNUCU-KURULUM.md](tools/sunucu/SUNUCU-KURULUM.md).
+> Aşağıdaki adımlar elle kurulum içindir.
+
 1. `ProgNEXTSunucu.exe` dosyasını örn. `C:\ProgNEXT\` altına kopyalayın.
 2. Yönetici komut isteminde:
    ```

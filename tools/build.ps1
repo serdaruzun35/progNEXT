@@ -38,5 +38,19 @@ Get-ChildItem dist\ProgNEXT-*.pnu -ErrorAction SilentlyContinue | Remove-Item
 & dist\pnimza.exe sign $Anahtar $version dist\ProgNEXT.exe "dist\ProgNEXT-$version.pnu"
 if ($LASTEXITCODE -ne 0) { throw "paket imzalanamadı" }
 
+# Sunucu dağıtım paketi: dist\ProgNEXT-Sunucu-<sürüm>\ ve .zip
+$pkg = "dist\ProgNEXT-Sunucu-$version"
+Get-ChildItem dist -Directory -Filter "ProgNEXT-Sunucu-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+Get-ChildItem dist -Filter "ProgNEXT-Sunucu-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
+New-Item -ItemType Directory -Force $pkg | Out-Null
+Copy-Item dist\ProgNEXTSunucu.exe, dist\ProgNEXT.exe, "dist\ProgNEXT-$version.pnu" $pkg
+# .bat dosyaları CRLF ve BOM'suz UTF-8 olmalı (BOM ilk satırı bozar)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+foreach ($f in Get-ChildItem tools\sunucu\*.bat, tools\sunucu\*.md) {
+  $t = [IO.File]::ReadAllText($f.FullName) -replace "`r?`n", "`r`n"
+  [IO.File]::WriteAllText((Join-Path (Resolve-Path $pkg) $f.Name), $t, $utf8)
+}
+Compress-Archive -Path "$pkg\*" -DestinationPath "$pkg.zip" -Force
+
 Write-Host "Sürüm $version, güncelleme açık anahtarı $($pub.Substring(0,16))…"
-Get-ChildItem dist\*.exe, dist\*.pnu | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+Get-ChildItem dist\*.exe, dist\*.pnu, dist\*.zip | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
