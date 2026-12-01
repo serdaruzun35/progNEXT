@@ -9,6 +9,7 @@
 </head>
 <body class="fit">
 <script src="icons.js"></script>
+<script src="i18n.js"></script>
 <div class="app">
   <header class="topbar">
     <div class="brand"><img src="logo.svg" alt="" width="26" height="26"><span>Prog<span class="next">NEXT</span></span></div>
@@ -89,11 +90,14 @@
         <div class="tabs">
           <button data-tab="recent" class="active"><svg class="ic"><use href="#i-clock"/></svg>Son bağlantılar</button>
           <button data-tab="book"><svg class="ic"><use href="#i-book"/></svg>Adres defteri</button>
+          <button data-tab="incoming"><svg class="ic"><use href="#i-history"/></svg>Gelen bağlantılar</button>
           <span class="grow"></span>
-          <span class="searchw"><svg class="ic"><use href="#i-search"/></svg><input id="search" placeholder="Ara" style="width:170px; padding:5px 9px"></span>
+          <span class="searchw"><svg class="ic"><use href="#i-search"/></svg><input id="search" placeholder="Ara" style="width:150px; padding:5px 9px"></span>
+          <button class="icon" id="viewMode" data-tip="Liste görünümü"><svg class="ic"><use href="#i-list"/></svg></button>
         </div>
-        <div id="listRecent" class="list"></div>
-        <div id="listBook" class="list hidden"></div>
+        <div id="listRecent" class="list cards"></div>
+        <div id="listBook" class="list cards hidden"></div>
+        <div id="listIncoming" class="list hidden"></div>
       </div>
     </section>
   </main>
@@ -134,14 +138,35 @@
     <p class="muted">Kalıcı parola en az 8 karakter olmalı. Windows yönetici izni isteyecektir.</p>
     <label>Kalıcı parola</label><input name="p1" type="password" minlength="8" required>
     <label>Tekrar</label><input name="p2" type="password" minlength="8" required>
+    <p class="notice small-text" id="passKvkk">Gözetimsiz erişimde bu bilgisayara kimse başında yokken de bağlanılabilir. Bilgisayarı başka biri (ör. çalışan) kullanıyorsa bunu ona önceden bildirin (KVKK aydınlatma yükümlülüğü). Her bağlantıda ekranın üstünde bağlanan kişiyi gösteren bir uyarı bandı çıkar.</p>
+    <label class="inline" id="passLicRow"><input type="checkbox" name="lic"> <span><a href="#" id="passLicLink">Lisans sözleşmesini</a> okudum ve kabul ediyorum</span></label>
     <p id="passErr" class="err"></p>
     <div class="row"><button value="ok"><svg class="ic"><use href="#i-check"/></svg>Devam</button><button value="cancel" class="ghost" formnovalidate>Vazgeç</button></div>
+  </form>
+</dialog>
+
+<!-- Lisans sözleşmesi: kurulumdan önce okunur ve onaylanır -->
+<dialog id="licDlg" class="licdlg">
+  <form method="dialog" id="licForm">
+    <div class="row"><img src="progress-logo.png" alt="Progress" class="lic-corp"><h1 class="grow">Lisans Sözleşmesi</h1></div>
+    <pre id="licText" class="lictext notr"></pre>
+    <label class="inline" id="licAcceptRow"><input type="checkbox" id="licAccept"> Lisans sözleşmesini okudum ve kabul ediyorum</label>
+    <div class="row"><button value="ok" id="licOk" disabled><svg class="ic"><use href="#i-check"/></svg><span>Kabul ediyorum, kur</span></button>
+      <button value="cancel" class="ghost" formnovalidate id="licCancel">Vazgeç</button></div>
+  </form>
+</dialog>
+
+<dialog id="privDlg">
+  <form method="dialog">
+    <div class="kvkk-text notr" id="privText"></div>
+    <div class="row"><span class="grow"></span><button value="ok">Kapat</button></div>
   </form>
 </dialog>
 
 <dialog id="confirmDlg" class="incoming">
   <h1>Gelen bağlantı isteği</h1>
   <p><b id="cfName"></b> <span class="muted" id="cfInfo"></span> bu bilgisayarı görmek ve kontrol etmek istiyor.</p>
+  <p class="privnote" style="text-align:left"><a href="#" class="privLink">Kişisel verileriniz hakkında bilgi</a></p>
   <div class="row"><button id="cfAccept"><svg class="ic"><use href="#i-check"/></svg>Kabul et</button><button id="cfReject" class="danger"><svg class="ic"><use href="#i-x"/></svg>Reddet</button></div>
 </dialog>
 

@@ -44,6 +44,27 @@
     server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
     globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
     eraser: '<path d="M7 21h10M5.6 15.4l8.5-8.5a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 19H8.4z"/>',
+    pin: '<path d="M12 17v5M9 3h6l-1 6 4 3v2H6v-2l4-3z"/>',
+    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    volume: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+    "volume-x": '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>',
+    maximize: '<path d="M8 3H3v5M21 8V3h-5M16 21h5v-5M3 16v5h5"/>',
+    minimize: '<path d="M3 8h5V3M16 3v5h5M21 16h-5v5M8 21v-5H3"/>',
+    "chevron-up": '<path d="M18 15l-6-6-6 6"/>',
+    "chevron-down": '<path d="M6 9l6 6 6-6"/>',
+    grip: '<circle cx="9" cy="6" r="1.2" fill="currentColor"/><circle cx="15" cy="6" r="1.2" fill="currentColor"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="18" r="1.2" fill="currentColor"/><circle cx="15" cy="18" r="1.2" fill="currentColor"/>',
+    mouse: '<rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/>',
+    "mouse-off": '<rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4M2 2l20 20"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    star: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+    more: '<circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    layers: '<path d="M12 2l10 5-10 5L2 7z"/><path d="M2 12l10 5 10-5M2 17l10 5 10-5"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   };
   let s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
   for (const [k, v] of Object.entries(P)) s += `<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`;
@@ -87,6 +108,7 @@
   window.closeMenu = closeMenu;
   document.addEventListener("click", (e) => {
     const btn = e.target.closest && e.target.closest("[data-menu]");
+    if (pop && pop.dataset.for.startsWith("fn:")) return; // komut menüsü kendi işleyicisinde kapanır
     if (pop && (!btn || pop.dataset.for !== btn.dataset.menu) && !e.target.closest(".pop")) closeMenu();
     if (!btn || pop) return;
     const sel = document.getElementById(btn.dataset.menu);
@@ -118,6 +140,39 @@
     pop.style.top = (r.bottom + 6) + "px";
     hideTip();
   });
+  // openMenu: düğmenin altında komut menüsü. items: {head} | {sep:true} |
+  // {label, icon, sub, on (true/false = onay işareti, undefined = yok), danger, disabled, click, keep}
+  window.openMenu = function (btn, title, items) {
+    if (pop && pop.dataset.for === "fn:" + btn.id) { closeMenu(); return; }
+    closeMenu();
+    pop = document.createElement("div");
+    pop.className = "pop";
+    pop.dataset.for = "fn:" + btn.id;
+    if (title) { const h = document.createElement("div"); h.className = "pop-head"; h.textContent = title; pop.appendChild(h); }
+    for (const it of items) {
+      if (!it) continue;
+      if (it.sep) { const d = document.createElement("div"); d.className = "pop-sep"; pop.appendChild(d); continue; }
+      if (it.head) { const h = document.createElement("div"); h.className = "pop-head"; h.textContent = it.head; pop.appendChild(h); continue; }
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pop-item" + (it.on ? " on" : "") + (it.danger ? " danger" : "") + (it.on === undefined && it.icon ? " has-ic" : "");
+      if (it.disabled) b.disabled = true;
+      b.appendChild(window.icon(it.on === undefined && it.icon ? it.icon : "check", it.on === undefined && it.icon ? "pop-ic" : "pop-check"));
+      const t = document.createElement("span"); t.className = "pop-txt"; t.textContent = it.label;
+      if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; t.appendChild(sm); }
+      b.appendChild(t);
+      b.addEventListener("click", (e) => { e.stopPropagation(); if (!it.keep) closeMenu(); it.click && it.click(); });
+      pop.appendChild(b);
+    }
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(), p = pop.getBoundingClientRect();
+    pop.style.left = Math.max(6, Math.min(r.left + r.width / 2 - p.width / 2, innerWidth - p.width - 6)) + "px";
+    pop.style.top = Math.min(r.bottom + 6, innerHeight - p.height - 6) + "px";
+    hideTip();
+  };
+  document.addEventListener("click", (e) => {
+    if (pop && pop.dataset.for.startsWith("fn:") && !e.target.closest(".pop") && !(e.target.closest("button") && "fn:" + e.target.closest("button").id === pop.dataset.for)) closeMenu();
+  }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pop) { closeMenu(); e.stopPropagation(); } }, true);
   window.addEventListener("resize", closeMenu);
 

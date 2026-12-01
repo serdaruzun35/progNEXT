@@ -37,6 +37,11 @@ type Msg struct {
 	WTS        uint32 `json:"wts,omitempty"` // istenen Windows oturumu (RDP); 0 = konsol
 	OK         bool   `json:"ok,omitempty"`
 	Error      string `json:"error,omitempty"`
+
+	// event: oturum sırasında olan, panel günlüğüne yazılacak olay (ör. dosya aktarımı)
+	Kind   string `json:"kind,omitempty"`
+	Action string `json:"action,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // BookEntry istemci adres defteri satırı.

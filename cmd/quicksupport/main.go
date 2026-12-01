@@ -42,5 +42,5 @@ func main() {
 	if os.Getenv("PROGNEXT_DEBUG") != "" {
 		log.Printf("arayüz: %s", base)
 	}
-	client.OpenWindow("ProgNEXT Quick Support", base+"qs.html", 400, 560, q.Stop)
+	client.OpenWindow("ProgNEXT Quick Support", base+"qs.html?dil="+client.UILang(""), 430, 680, q.Stop)
 }

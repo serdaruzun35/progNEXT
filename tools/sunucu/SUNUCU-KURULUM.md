@@ -176,3 +176,26 @@ ProgNEXTSunucu.exe reset-admin    admin parolasını sıfırla
 ProgNEXTSunucu.exe install        servis kur/başlat (betik bunu kullanır)
 ProgNEXTSunucu.exe uninstall      servisi kaldır (veriler korunur)
 ```
+
+## 11. Kişisel veriler (KVKK)
+Kurulum sırasında Son Kullanıcı Lisans Sözleşmesi (`LISANS.txt`) gösterilir ve onay istenir; onay
+`%ProgramData%\ProgNEXT\Sunucu\lisans-onay.txt` dosyasına yazılır. Aşağıdakiler hukuki görüş değildir;
+KVKK danışmanınızla birlikte değerlendirin.
+
+- **Ne saklanır:** Bağlanan kişinin IP adresi, bilgisayar ve kullanıcı adı, bağlantı zamanları, aktarılan dosyaların
+  adı ve boyutu, hatalı bağlantı denemeleri ve panel işlemleri. Ekran görüntüsü, ses ve dosya içerikleri sunucuda
+  **saklanmaz** (bağlantı uçtan uca şifrelidir).
+- **Saklama süresi:** Web Console → Ayarlar → Kişisel veriler (KVKK) bölümünden seçilir (30 gün – 2 yıl, varsayılan
+  1 yıl). Süresi dolan kayıtlar 6 saatte bir kendiliğinden silinir; "Süresi dolanları şimdi sil" ve "Tüm günlükleri
+  sil" düğmeleri de vardır. Süreyi kurumunuzun saklama ve imha politikasına göre seçin.
+- **Veri konumu:** Günlükler yalnızca bu sunucudadır. Sunucuyu Türkiye dışında (yurt dışı veri merkezi / bulut)
+  çalıştırıyorsanız bu, kişisel verilerin yurt dışına aktarılması sayılır; KVKK m. 9 şartlarını sağlamanız gerekir.
+  Mümkünse sunucuyu Türkiye'de barındırın.
+- **Aydınlatma:** Bağlandığınız kişilere (çalışan, müşteri) bir aydınlatma metni sunmak veri sorumlusu olarak
+  kurumunuzun yükümlülüğüdür. Paketteki `KVKK-AYDINLATMA-SABLONU.txt` dosyasını doldurup kullanabilirsiniz.
+  ProgNEXT ve Quick Support pencerelerinde "Kişisel verileriniz hakkında bilgi" bağlantısı genel bir bilgilendirme gösterir.
+- **Bağlantı ve kayıt uyarısı:** Her uzak bağlantıda bağlanılan bilgisayarın ekranının üstünde bağlanan kişiyi gösteren
+  bir uyarı bandı çıkar; oturum kaydedilirken band kırmızı olur ve "Oturum kaydediliyor" yazar. Bilgisayarın başındaki
+  kişi Quick Support / bağlantı panelinden kayda izin vermeyebilir.
+- **Gözetimsiz erişim:** Kimse başında değilken de bağlanılabildiği için, servisi kurduğunuz bilgisayarları kullanan
+  çalışanları bu durumdan önceden (aydınlatma metni, BT kullanım politikası) haberdar edin.

@@ -19,17 +19,18 @@ type Recent struct {
 
 // Config istemci ayarları (%APPDATA%\ProgNEXT\istemci.json).
 type Config struct {
-	Server     string            `json:"server"`
-	Pin        string            `json:"pin"`
-	Token      string            `json:"token,omitempty"`
-	Username   string            `json:"username,omitempty"`
-	ClientName string            `json:"client_name,omitempty"`
-	Confirm    bool              `json:"confirm"`         // gelen bağlantılar için onay iste (kurulumsuz mod)
-	FPS        int               `json:"fps"`             // uzak ekran kare hızı; 0 = bağlantı hızına göre otomatik
-	Proxy      string            `json:"proxy,omitempty"` // socks5://… veya http://…; boşsa doğrudan
-	Opt        Options           `json:"options"`
-	Recent     []Recent          `json:"recent"`
-	KnownPeers map[string][]byte `json:"known_peers"` // ID -> ajan kimlik anahtarı
+	Server          string            `json:"server"`
+	Pin             string            `json:"pin"`
+	Token           string            `json:"token,omitempty"`
+	Username        string            `json:"username,omitempty"`
+	ClientName      string            `json:"client_name,omitempty"`
+	LicenseAccepted string            `json:"license_accepted,omitempty"` // EULA onayı: zaman ve sözleşme sürümü
+	Confirm         bool              `json:"confirm"`                    // gelen bağlantılar için onay iste (kurulumsuz mod)
+	FPS             int               `json:"fps"`                        // uzak ekran kare hızı; 0 = bağlantı hızına göre otomatik
+	Proxy           string            `json:"proxy,omitempty"`            // socks5://… veya http://…; boşsa doğrudan
+	Opt             Options           `json:"options"`
+	Recent          []Recent          `json:"recent"`
+	KnownPeers      map[string][]byte `json:"known_peers"` // ID -> ajan kimlik anahtarı
 
 	mu   sync.Mutex
 	path string
@@ -39,6 +40,7 @@ type Config struct {
 // Sıfır değerler varsayılan davranıştır.
 type Options struct {
 	Theme         string `json:"theme,omitempty"`           // "" (sisteme uy) | "light" | "dark"
+	Lang          string `json:"lang,omitempty"`            // "" (Windows diline uy) | "tr" | "en"
 	NoUpdateCheck bool   `json:"no_update_check,omitempty"` // başlangıçta güncelleme denetleme
 	AutoUpdate    bool   `json:"auto_update,omitempty"`     // yeni sürümü sormadan kur
 	KeepAwake     bool   `json:"keep_awake,omitempty"`      // giden oturum süresince ekran açık kalsın
@@ -56,8 +58,9 @@ type Options struct {
 	LockAfter    bool `json:"lock_after,omitempty"`    // bağlantı bitince uzak bilgisayarı kilitle
 	ShowStats    bool `json:"show_stats,omitempty"`    // kalite monitörünü göster
 
-	RecordOutgoing bool   `json:"record_outgoing,omitempty"` // giden oturumları otomatik kaydet
-	RecordDir      string `json:"record_dir,omitempty"`      // kayıt klasörü (boşsa Videolar\ProgNEXT)
+	RecordOutgoing bool   `json:"record_outgoing,omitempty"`  // giden oturumları otomatik kaydet
+	RecordKeepDays int    `json:"record_keep_days,omitempty"` // oturum kayıtlarını N gün sonra sil (0 = silme)
+	RecordDir      string `json:"record_dir,omitempty"`       // kayıt klasörü (boşsa Videolar\ProgNEXT)
 }
 
 // QualityValue JPEG kalitesi (10..95).

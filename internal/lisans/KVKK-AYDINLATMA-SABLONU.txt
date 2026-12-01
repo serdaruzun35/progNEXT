@@ -1,0 +1,43 @@
+KVKK AYDINLATMA METNİ ŞABLONU — ProgNEXT UZAK DESTEK
+(Köşeli parantez içindeki alanları kurumunuza göre doldurun. Bu şablon hukuki görüş değildir; kullanmadan önce
+KVKK danışmanınıza / avukatınıza kontrol ettirin.)
+
+1. VERİ SORUMLUSU
+[KURUM ÜNVANI], [ADRES], [MERSİS NO], [İLETİŞİM E-POSTASI] ("Kurum") olarak, 6698 sayılı Kişisel Verilerin
+Korunması Kanunu ("KVKK") kapsamında veri sorumlusu sıfatıyla sizi uzaktan destek hizmeti sırasında işlenen
+kişisel verileriniz hakkında bilgilendiririz.
+
+2. İŞLENEN KİŞİSEL VERİLER
+• Kimlik / işlem güvenliği verileri: bilgisayar adı, kullanıcı adı, IP adresi, cihaz ID'si, bağlantı başlangıç ve
+  bitiş zamanları, aktarılan dosyaların adı ve boyutu, hatalı bağlantı denemeleri.
+• Görsel / işitsel veriler: destek sırasında ekranınızda görünen bilgiler ve bilgisayarınızda çalan ses (yalnızca
+  oturum süresince aktarılır; [oturum kaydı alınıyorsa: oturum video olarak kaydedilir]).
+
+3. İŞLEME AMAÇLARI
+Bilgi teknolojileri destek hizmetinin yürütülmesi, arızaların giderilmesi, bilgi güvenliği süreçlerinin
+yürütülmesi, yetkisiz erişimin önlenmesi ve tespiti, [diğer amaçlar].
+
+4. HUKUKİ SEBEPLER (KVKK m. 5)
+• Bir sözleşmenin kurulması veya ifasıyla doğrudan ilgili olması (m. 5/2-c) — [destek / hizmet sözleşmesi]
+• Veri sorumlusunun meşru menfaati (m. 5/2-f) — bilgi güvenliği ve destek kayıtlarının tutulması
+• [Oturum kaydı için gerekiyorsa: açık rıza (m. 5/1)]
+
+5. AKTARIM
+Kişisel verileriniz yalnızca destek hizmeti için kullanılan [KURUMUN SUNUCUSU / BARINDIRMA YERİ: Türkiye] üzerinde
+tutulur. [Sunucu yurt dışındaysa: KVKK m. 9 kapsamındaki aktarım dayanağını yazın.] Kanunen yetkili kamu
+kurumlarına talep halinde aktarılabilir.
+
+6. SAKLAMA SÜRESİ
+Bağlantı ve işlem kayıtları [365] gün, oturum video kayıtları [90] gün saklanır, süre sonunda silinir.
+(ProgNEXT Web Console → Ayarlar → Kişisel veriler bölümündeki saklama süresiyle aynı olmalıdır.)
+
+7. HAKLARINIZ (KVKK m. 11)
+Kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, amacına uygun kullanılıp kullanılmadığını
+öğrenme, aktarıldığı üçüncü kişileri bilme, eksik / yanlış işlenmişse düzeltilmesini, silinmesini veya yok
+edilmesini isteme, itiraz etme ve zararın giderilmesini talep etme haklarına sahipsiniz. Başvurularınızı
+[BAŞVURU YÖNTEMİ / E-POSTA / KEP ADRESİ] üzerinden iletebilirsiniz.
+
+ÇALIŞAN BİLGİSAYARLARI İÇİN EK NOT
+Gözetimsiz erişim servisi kurulan bilgisayarlara, kullanıcı başında olmadan da bağlanılabilir. Bu bilgisayarları
+kullanan çalışanlara bu durumu bu metinle ve/veya iş sözleşmesi / BT kullanım politikası ile önceden bildirin.
+ProgNEXT, her bağlantıda ekranın üstünde bağlanan kişinin adını gösteren bir uyarı bandı gösterir.

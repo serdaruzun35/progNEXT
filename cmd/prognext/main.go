@@ -109,7 +109,7 @@ func runHome() {
 	if os.Getenv("PROGNEXT_DEBUG") != "" {
 		log.Printf("arayüz: %s", base) // yalnızca hata ayıklama/test için
 	}
-	client.OpenWindow("ProgNEXT", base+"index.html"+themeQuery(cfg.Opt.Theme), 980, 680, nil)
+	client.OpenWindow("ProgNEXT", base+"index.html"+pageQuery(cfg.Opt), 980, 680, nil)
 }
 
 func runView(args []string) {
@@ -126,7 +126,7 @@ func runView(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	client.OpenWindow("ProgNEXT – "+*id, base+"view.html"+themeQuery(v.Cfg.Opt.Theme), 1280, 800, func() { v.Shutdown(); cancel() })
+	client.OpenWindow("ProgNEXT – "+*id, base+"view.html"+pageQuery(v.Cfg.Opt), 1280, 800, func() { v.Shutdown(); cancel() })
 }
 
 func runHelper(args []string) {
@@ -143,10 +143,11 @@ func runHelper(args []string) {
 	}
 }
 
-// themeQuery sayfa ilk açılırken doğru temada çizilsin diye (Ayarlar → Genel → Tema).
-func themeQuery(t string) string {
-	if t == "light" || t == "dark" {
-		return "?tema=" + t
+// pageQuery sayfa ilk açılırken doğru tema ve dilde çizilsin diye (Ayarlar → Genel → Tema / Dil).
+func pageQuery(o client.Options) string {
+	q := "?dil=" + client.UILang(o.Lang)
+	if o.Theme == "light" || o.Theme == "dark" {
+		q += "&tema=" + o.Theme
 	}
-	return ""
+	return q
 }

@@ -1,0 +1,75 @@
+PROGNEXT SON KULLANICI LİSANS SÖZLEŞMESİ
+
+Son güncelleme: 01.12.2026
+
+ÖNEMLİ: Lütfen bu sözleşmeyi dikkatle okuyun. ProgNEXT yazılımını kurarak, kopyalayarak veya kullanarak bu sözleşmenin tüm hükümlerini kabul etmiş olursunuz. Kabul etmiyorsanız yazılımı kurmayın ve kullanmayın.
+
+1. TARAFLAR
+Bu Son Kullanıcı Lisans Sözleşmesi ("Sözleşme"), bir tarafta İzmir'de yerleşik PROGRESS YAZILIM A.Ş. ("Lisans Veren"; e-posta: info@progress.tr) ile diğer tarafta yazılımı kuran veya kullanan gerçek ya da tüzel kişi ("Kullanıcı") arasında, yazılımın kurulumu sırasında elektronik ortamda onaylanmasıyla kurulmuştur.
+
+2. TANIMLAR
+"Yazılım": ProgNEXT istemci uygulaması, ProgNEXT Quick Support, ProgNEXT Sunucu, gözetimsiz erişim servisi, yönetim paneli, bunların güncellemeleri, yamaları, belgeleri ve ilgili tüm dosyalarıdır.
+"Uzak Bilgisayar": Yazılım aracılığıyla görüntülenen veya kontrol edilen bilgisayardır.
+
+3. LİSANSIN KAPSAMI
+3.1. Lisans Veren, işbu Sözleşme hükümlerine uyulması şartıyla Kullanıcı'ya, Yazılım'ı kendi iç işleri için, Lisans Veren tarafından belirlenen ve/veya ayrıca anlaşılan kullanıcı, cihaz ve süre sınırları içinde kullanmak üzere münhasır olmayan, devredilemez, alt lisans verilemez, sınırlı bir kullanım hakkı tanır.
+3.2. Yazılım satılmamakta, yalnızca kullanım hakkı lisanslanmaktadır. Bu Sözleşme'de açıkça tanınmayan tüm haklar Lisans Veren'e aittir.
+3.3. Ücret, kullanıcı/cihaz sayısı ve lisans süresine ilişkin ticari koşullar taraflar arasında ayrıca yapılan sözleşme, teklif veya faturada belirlenir; çelişki halinde o belgelerdeki ticari koşullar uygulanır.
+
+4. KISITLAMALAR
+Kullanıcı, Lisans Veren'in önceden yazılı izni olmaksızın:
+a) Yazılım'ı veya herhangi bir parçasını kopyalayamaz (yedekleme amaçlı tek kopya hariç), çoğaltamaz, dağıtamaz, kiralayamaz, ödünç veremez, satamaz veya üçüncü kişilere hizmet olarak sunamaz;
+b) Yazılım'ı tersine mühendislik, kaynak koda dönüştürme (decompile) veya çözümleme (disassemble) işlemlerine tabi tutamaz; 5846 sayılı Fikir ve Sanat Eserleri Kanunu dahil yürürlükteki mevzuatın açıkça izin verdiği haller saklıdır;
+c) Yazılım'ı değiştiremez, uyarlayamaz, çeviremez veya Yazılım'a dayalı türev eser oluşturamaz;
+d) Yazılım üzerindeki marka, logo, telif hakkı ve diğer mülkiyet bildirimlerini kaldıramaz, değiştiremez veya gizleyemez;
+e) Lisans kontrollerini, güvenlik önlemlerini veya imzalı güncelleme mekanizmasını devre dışı bırakamaz ya da atlatmaya çalışamaz.
+
+5. FİKRİ MÜLKİYET HAKLARI
+Yazılım'ın ve tüm kopyalarının üzerindeki her türlü fikri ve sınai mülkiyet hakkı (telif hakları, marka hakları, ticari sırlar dahil) Lisans Veren'e veya lisans aldığı üçüncü kişilere aittir. "ProgNEXT" adı ve logoları ile "PROGRESS" adı ve logosu Lisans Veren'e aittir.
+
+6. ÜÇÜNCÜ TARAF BİLEŞENLER
+Yazılım, kendi lisansları altında dağıtılan açık kaynak bileşenler içerir. Bu bileşenler için ilgili lisans koşulları geçerlidir ve işbu Sözleşme o lisanslardan doğan hakları kısıtlamaz. Başlıca bileşenler:
+- Go programlama dili standart kütüphanesi ve golang.org/x/crypto, golang.org/x/sys, golang.org/x/image — BSD 3-Clause lisansı (The Go Authors)
+- github.com/coder/websocket — ISC lisansı
+- github.com/jchv/go-webview2, github.com/jchv/go-winloader — MIT lisansı
+- github.com/kardianos/service — zlib lisansı
+- modernc.org/sqlite ve modernc.org bağımlılıkları — BSD 3-Clause lisansı
+- github.com/skip2/go-qrcode — MIT lisansı
+- github.com/tc-hib/winres — 0BSD lisansı
+Microsoft Edge WebView2 çalışma zamanı Microsoft Corporation'ın kendi lisans koşullarına tabidir.
+
+7. KULLANICININ SORUMLULUĞU VE HUKUKA UYGUN KULLANIM
+7.1. Yazılım, uzak bilgisayarlara erişim, ekran görüntüleme, kontrol, dosya aktarımı, ses aktarımı ve oturum kaydı imkânı sağlar. Kullanıcı, Yazılım'ı yalnızca erişme yetkisi bulunan bilgisayarlarda ve ilgili kişilerin bilgisi ve gerektiğinde açık rızası ile kullanacağını kabul eder.
+7.2. Uzak bilgisayardaki kişilere ait verilerin işlenmesi, oturumların kaydedilmesi, saklanması ve bunlarla ilgili tüm yasal yükümlülükler Kullanıcı'ya aittir.
+7.3. Kullanıcı, parolalarını, kalıcı erişim bilgilerini ve sunucu yönetici hesaplarını gizli tutmakla ve yetkisiz erişimi önlemekle yükümlüdür. Bu bilgilerin Kullanıcı kusuruyla üçüncü kişilerin eline geçmesinden doğan zararlardan Lisans Veren sorumlu değildir.
+7.4. Yazılım'ın hukuka aykırı amaçlarla, başkalarının bilgisayarlarına izinsiz erişim için veya üçüncü kişilerin haklarını ihlal edecek şekilde kullanılması kesinlikle yasaktır.
+
+8. GÜNCELLEMELER
+Lisans Veren, Yazılım için güncelleme yayımlayabilir; ancak güncelleme, yeni sürüm veya destek sağlama yükümlülüğü, ayrıca yazılı olarak kararlaştırılmadıkça bulunmamaktadır. Güncellemeler de işbu Sözleşme'ye tabidir.
+
+9. GARANTİNİN REDDİ
+Yazılım "OLDUĞU GİBİ" ve "MEVCUT HALİYLE" sunulmaktadır. Yürürlükteki mevzuatın izin verdiği azami ölçüde Lisans Veren; Yazılım'ın kesintisiz veya hatasız çalışacağı, belirli bir amaca uygun olduğu ya da Kullanıcı'nın ihtiyaçlarını karşılayacağı konusunda açık veya örtülü hiçbir garanti vermez. Tüketici sıfatını haiz Kullanıcıların 6502 sayılı Tüketicinin Korunması Hakkında Kanun'dan doğan hakları saklıdır.
+
+10. SORUMLULUĞUN SINIRLANDIRILMASI
+Yürürlükteki mevzuatın izin verdiği azami ölçüde Lisans Veren; veri kaybı, kâr kaybı, iş kesintisi, itibar kaybı ve dolaylı veya arızi zararlar dahil olmak üzere Yazılım'ın kullanılmasından veya kullanılamamasından doğan hiçbir zarardan sorumlu değildir. Lisans Veren'in her halükârda toplam sorumluluğu, Kullanıcı'nın zarara yol açan olaydan önceki on iki (12) ay içinde Yazılım için Lisans Veren'e fiilen ödediği lisans bedeli ile sınırlıdır. Kast ve ağır ihmal halleri ile kanunen sınırlandırılamayan sorumluluklar saklıdır.
+
+11. SÜRE VE FESİH
+11.1. Bu Sözleşme, Kullanıcı'nın kurulum sırasında onay vermesiyle yürürlüğe girer ve feshedilene veya ayrıca belirlenen lisans süresi sona erene kadar yürürlükte kalır.
+11.2. Kullanıcı'nın işbu Sözleşme hükümlerinden herhangi birini ihlal etmesi halinde lisans, Lisans Veren'in bildirimine gerek kalmaksızın kendiliğinden sona erer.
+11.3. Sözleşme'nin sona ermesi halinde Kullanıcı, Yazılım'ı kullanmayı derhal bırakır ve tüm kopyalarını siler. 5, 6, 9, 10 ve 12. maddeler sona ermeden sonra da geçerliliğini korur.
+
+12. UYGULANACAK HUKUK VE YETKİLİ MERCİ
+Bu Sözleşme Türkiye Cumhuriyeti hukukuna tabidir. Sözleşme'den doğan veya Sözleşme ile ilgili her türlü uyuşmazlığın çözümünde İstanbul (Çağlayan) Mahkemeleri ve İcra Daireleri yetkilidir. Tüketici sıfatını haiz Kullanıcılar bakımından 6502 sayılı Kanun'un yetkiye ilişkin emredici hükümleri saklıdır.
+
+13. DELİL SÖZLEŞMESİ
+Taraflar, işbu Sözleşme'den doğabilecek uyuşmazlıklarda Lisans Veren'in ticari defterleri, kayıtları, bilgisayar ve sunucu kayıtları ile elektronik yazışmalarının 6100 sayılı Hukuk Muhakemeleri Kanunu'nun 193. maddesi uyarınca kesin delil teşkil edeceğini kabul eder.
+
+14. ÇEŞİTLİ HÜKÜMLER
+14.1. Bu Sözleşme'nin herhangi bir hükmünün geçersiz sayılması diğer hükümlerin geçerliliğini etkilemez.
+14.2. Kullanıcı, işbu Sözleşme'den doğan hak ve yükümlülüklerini Lisans Veren'in yazılı izni olmadan üçüncü kişilere devredemez.
+14.3. Bildirimler için Lisans Veren'in iletişim adresi: info@progress.tr
+14.4. Bu Sözleşme'nin Türkçe ve İngilizce metinleri arasında farklılık olması halinde Türkçe metin esas alınır.
+
+Kurulum sırasında "Lisans sözleşmesini okudum ve kabul ediyorum" seçeneğini işaretleyerek bu Sözleşme'nin tüm hükümlerini okuduğunuzu, anladığınızı ve kabul ettiğinizi beyan etmiş olursunuz.
+
+© 2026 PROGRESS YAZILIM A.Ş. Tüm hakları saklıdır.

@@ -51,6 +51,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/admin/devices/{id}", s.admin(s.apiDeviceUpdate, true))
 	mux.HandleFunc("DELETE /api/admin/devices/{id}", s.admin(s.apiDeviceDelete, true))
 	mux.HandleFunc("GET /api/admin/logs", s.admin(s.apiLogs, true))
+	mux.HandleFunc("GET /api/admin/events", s.admin(s.apiEvents, true))
+	mux.HandleFunc("GET /api/admin/summary", s.admin(s.apiSummary, true))
+	mux.HandleFunc("POST /api/admin/logs/purge", s.admin(s.apiPurge, true))
 	mux.HandleFunc("GET /api/admin/users", s.admin(s.apiUsers, true))
 	mux.HandleFunc("POST /api/admin/users", s.admin(s.apiUserCreate, true))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.apiUserUpdate, true))
@@ -98,6 +101,7 @@ type adminFunc func(w http.ResponseWriter, r *http.Request, u *User)
 
 // admin oturum çerezi + CSRF başlığını denetler.
 func (s *Server) admin(f adminFunc, needAdmin bool) http.HandlerFunc {
+	f = s.audited(f)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Header.Get("X-Istek") != "1" {
 			jsonErr(w, http.StatusForbidden, "geçersiz istek")
@@ -135,6 +139,7 @@ func (s *Server) checkLogin(w http.ResponseWriter, r *http.Request) (*User, bool
 	u, _ := s.DB.UserByName(strings.TrimSpace(in.Username))
 	if u == nil || u.Disabled || !CheckPass(u, in.Password) {
 		s.limiter.allow("login:"+ip, 1000, 15*time.Minute)
+		s.DB.AddEvent("alarm", "", trim(strings.TrimSpace(in.Username), 64), ip, "Hatalı giriş denemesi", r.URL.Path)
 		jsonErr(w, http.StatusUnauthorized, "kullanıcı adı veya parola hatalı")
 		return nil, false
 	}
@@ -155,6 +160,7 @@ func (s *Server) apiLogin(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, http.StatusInternalServerError, "sunucu hatası")
 		return
 	}
+	s.DB.AddEvent("console", "", u.Username, clientIP(r), "Panele giriş yaptı", "")
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: t, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, Expires: time.Unix(exp, 0),
@@ -346,24 +352,36 @@ func (s *Server) apiUserDelete(w http.ResponseWriter, r *http.Request, u *User) 
 
 func (s *Server) apiSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{
-		"require_login": s.DB.Setting("require_login", "0") == "1",
-		"fingerprint":   s.Fingerprint,
+		"require_login":  s.DB.Setting("require_login", "0") == "1",
+		"fingerprint":    s.Fingerprint,
+		"retention_days": s.RetentionDays(),
 	})
 }
 
 func (s *Server) apiSettingsPut(w http.ResponseWriter, r *http.Request, u *User) {
 	var in struct {
-		RequireLogin bool `json:"require_login"`
+		RequireLogin  *bool `json:"require_login"`
+		RetentionDays *int  `json:"retention_days"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		jsonErr(w, http.StatusBadRequest, "geçersiz istek")
 		return
 	}
-	v := "0"
-	if in.RequireLogin {
-		v = "1"
+	if in.RequireLogin != nil {
+		v := "0"
+		if *in.RequireLogin {
+			v = "1"
+		}
+		s.DB.SetSetting("require_login", v)
 	}
-	s.DB.SetSetting("require_login", v)
+	if in.RetentionDays != nil {
+		if !allowedRetention[*in.RetentionDays] {
+			jsonErr(w, http.StatusBadRequest, "geçersiz saklama süresi")
+			return
+		}
+		s.DB.SetSetting("retention_days", strconv.Itoa(*in.RetentionDays))
+		s.DB.PruneLogs(*in.RetentionDays)
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

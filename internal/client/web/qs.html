@@ -9,10 +9,12 @@
 </head>
 <body class="fit">
 <script src="icons.js"></script>
+<script src="i18n.js"></script>
 <div class="qs">
   <header class="qs-head">
     <img src="logo.svg" alt="" width="40" height="40">
-    <div><div class="brand"><span>Prog<span class="next">NEXT</span></span></div><div class="muted small-text">Quick Support</div></div>
+    <div class="grow"><div class="brand"><span>Prog<span class="next">NEXT</span></span></div><div class="muted small-text">Quick Support</div></div>
+    <img src="progress-logo.png" alt="Progress" class="qs-corp">
   </header>
 
   <p class="qs-lead">Destek alabilmek için aşağıdaki <b>ID</b> ve <b>parolayı</b> destek veren kişiye söyleyin.</p>
@@ -42,14 +44,25 @@
     <button type="submit" class="small"><svg class="ic"><use href="#i-save"/></svg>Kaydet ve bağlan</button>
   </form>
 
-  <div class="qs-card qs-active hidden" id="sessBox">
-    <div class="row"><svg class="ic lg"><use href="#i-monitor"/></svg><b class="grow">Bilgisayarınıza bağlı</b></div>
-    <div id="sessList"></div>
+  <!-- Bağlantı paneli: destek sürerken -->
+  <div id="sessBox" class="hidden"></div>
+
+  <div class="qs-card qs-hist" id="histBox">
+    <div class="row"><svg class="ic"><use href="#i-history"/></svg><b class="grow">Önceki bağlantılar</b>
+      <button class="icon" id="histClear" data-tip="Geçmişi temizle"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+    <div id="histList" class="qs-hlist"></div>
   </div>
 
   <span class="grow"></span>
+  <p class="privnote"><a href="#" id="privLink">Kişisel verileriniz hakkında bilgi</a></p>
   <p class="muted small-text qs-foot">Bu pencereyi kapattığınızda destek bağlantısı sona erer. Destek bittikten sonra parola kendiliğinden değişir.<br><span id="ver"></span></p>
 </div>
+<dialog id="privDlg">
+  <form method="dialog">
+    <div class="kvkk-text notr" id="privText"></div>
+    <div class="row"><span class="grow"></span><button value="ok">Kapat</button></div>
+  </form>
+</dialog>
 <script src="qs.js"></script>
 </body>
 </html>

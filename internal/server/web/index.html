@@ -3,123 +3,229 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ProgNEXT Yönetim</title>
+<title>ProgNEXT Web Console</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
 <div id="login" class="center hidden">
   <form id="loginForm" class="card narrow">
     <div class="brand"><img src="logo.svg" alt="" width="40" height="40"><h1>Prog<span class="next">NEXT</span></h1></div>
-    <p class="muted">Yönetim paneline giriş</p>
+    <p class="muted">Web Console girişi</p>
     <label>Kullanıcı adı<input name="username" autocomplete="username" required></label>
     <label>Parola<input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit">Giriş yap</button>
     <p id="loginErr" class="err"></p>
+    <div class="login-foot"><img src="progress-logo.png" alt="Progress" class="corp"><span class="langsw"></span></div>
   </form>
 </div>
 
-<div id="app" class="hidden">
-  <header>
-    <span class="brand small"><img src="logo.svg" alt="" width="26" height="26"><strong>Prog<span class="next">NEXT</span></strong></span>
-    <nav>
-      <a href="#cihazlar" data-tab="cihazlar">Cihazlar</a>
-      <a href="#kayitlar" data-tab="kayitlar">Bağlantı kayıtları</a>
-      <a href="#kullanicilar" data-tab="kullanicilar" class="adminOnly">Kullanıcılar</a>
-      <a href="#guncelleme" data-tab="guncelleme" class="adminOnly">Güncelleme</a>
-      <a href="#ayarlar" data-tab="ayarlar">Ayarlar</a>
+<div id="app" class="console hidden">
+  <aside class="side" id="side">
+    <div class="side-brand"><img src="logo.svg" alt="" width="28" height="28"><strong>Prog<span class="next">NEXT</span></strong><span class="muted small">Web Console</span></div>
+    <nav class="snav">
+      <a href="#hosgeldin" data-tab="hosgeldin" class="adminOnly"><svg class="ic"><use href="#i-home"/></svg><span>Hoş geldiniz</span></a>
+      <a href="#cihazlar" data-tab="cihazlar" class="adminOnly"><svg class="ic"><use href="#i-monitor"/></svg><span>Cihazlar</span></a>
+      <a href="#gruplar" data-tab="gruplar" class="adminOnly"><svg class="ic"><use href="#i-layers"/></svg><span>Gruplar</span></a>
+      <button type="button" class="snav-group adminOnly" id="logsToggle"><svg class="ic"><use href="#i-file"/></svg><span class="grow">Loglar</span><svg class="ic chev"><use href="#i-chevron-down"/></svg></button>
+      <div class="snav-sub adminOnly" id="logsSub">
+        <a href="#kayitlar" data-tab="kayitlar"><span>Bağlantı</span></a>
+        <a href="#dosya" data-tab="dosya"><span>Dosya</span></a>
+        <a href="#alarm" data-tab="alarm"><span>Alarm</span><b id="alarmBadge" class="nbadge hidden"></b></a>
+        <a href="#console" data-tab="console"><span>Console</span></a>
+      </div>
+      <a href="#kullanicilar" data-tab="kullanicilar" class="adminOnly"><svg class="ic"><use href="#i-user"/></svg><span>Kullanıcılar</span></a>
+      <a href="#guncelleme" data-tab="guncelleme" class="adminOnly"><svg class="ic"><use href="#i-download"/></svg><span>Güncelleme</span></a>
+      <a href="#ayarlar" data-tab="ayarlar"><svg class="ic"><use href="#i-settings"/></svg><span>Ayarlar</span></a>
     </nav>
-    <span class="grow"></span>
-    <span id="meName" class="muted"></span>
-    <button id="logout" class="ghost">Çıkış</button>
-  </header>
-  <main>
-    <section id="tab-cihazlar">
-      <div class="bar">
-        <input id="devFilter" placeholder="Ara: ID, ad, grup, bilgisayar adı">
-        <label class="inline"><input type="checkbox" id="devOnlyOnline"> Yalnızca çevrimiçi</label>
-        <span class="grow"></span>
-        <span id="devSummary" class="muted"></span>
-      </div>
-      <div class="tablewrap"><table>
-        <thead><tr><th></th><th>ID</th><th>Ad</th><th>Bilgisayar</th><th>Grup</th><th>Tür</th><th>Son IP</th><th>Son görülme</th><th>Sürüm</th><th></th></tr></thead>
-        <tbody id="devRows"></tbody>
-      </table></div>
-    </section>
+    <div class="side-foot">
+      <img src="progress-logo.png" alt="Progress" class="corp">
+      <span class="langsw"></span>
+    </div>
+  </aside>
 
-    <section id="tab-kayitlar" class="hidden">
-      <div class="bar">
-        <input id="logTarget" placeholder="Cihaz ID ile filtrele">
-        <button id="logRefresh" class="ghost">Yenile</button>
-      </div>
-      <div class="tablewrap"><table>
-        <thead><tr><th>Başlangıç</th><th>Süre</th><th>Hedef</th><th>Bağlanan</th><th>Kullanıcı</th><th>IP</th><th>Durum</th></tr></thead>
-        <tbody id="logRows"></tbody>
-      </table></div>
-    </section>
-
-    <section id="tab-kullanicilar" class="hidden">
-      <form id="userForm" class="card bar">
-        <input name="username" placeholder="Kullanıcı adı" required>
-        <input name="password" type="password" placeholder="Parola (en az 8)" required minlength="8">
-        <select name="role"><option value="user">Kullanıcı (adres defteri)</option><option value="admin">Yönetici</option></select>
-        <button type="submit">Ekle</button>
-      </form>
-      <div class="tablewrap"><table>
-        <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Durum</th><th>Oluşturma</th><th></th></tr></thead>
-        <tbody id="userRows"></tbody>
-      </table></div>
-    </section>
-
-    <section id="tab-guncelleme" class="hidden">
-      <div class="card">
-        <h2>Yayımlanan sürüm</h2>
-        <div id="updCurrent" class="muted">Yayımlanmış güncelleme yok.</div>
-        <div class="row" style="margin-top:12px; flex-wrap:wrap">
-          <label class="inline"><input type="file" id="updFile" accept=".pnu"></label>
-          <button id="updUpload">Yükle ve yayımla</button>
-          <button id="updDelete" class="ghost">Yayımdan kaldır</button>
+  <div class="content">
+    <header class="top">
+      <button type="button" class="ghost icon-only" id="sideToggle" title="Menü"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <div class="crumb"><span class="muted" id="crumb1"></span><b id="crumb2"></b></div>
+      <span class="grow"></span>
+      <span id="meName" class="muted"></span>
+      <button id="logout" class="ghost small"><svg class="ic"><use href="#i-logout"/></svg>Çıkış</button>
+    </header>
+    <main>
+      <section id="tab-hosgeldin" class="hidden">
+        <h1 class="ptitle">Hoş geldiniz</h1>
+        <div class="stats">
+          <div class="stat"><span class="muted">Cihaz</span><b id="stDevices">—</b></div>
+          <div class="stat"><span class="muted">Çevrimiçi</span><b id="stOnline" class="okc">—</b></div>
+          <div class="stat"><span class="muted">Son 24 saatte oturum</span><b id="stSessions">—</b></div>
+          <div class="stat"><span class="muted">Son 24 saatte dosya</span><b id="stFiles">—</b></div>
+          <div class="stat"><span class="muted">Son 24 saatte alarm</span><b id="stAlarms" class="badc">—</b></div>
         </div>
-        <p id="updMsg"></p>
-        <p class="muted">Derleme betiği <code>dist\ProgNEXT-&lt;sürüm&gt;.pnu</code> dosyasını üretir. Paket, derleme makinesindeki anahtarla imzalıdır;
-          istemciler imzayı doğrulamadan kurmaz. Açık olan ProgNEXT pencerelerinde "Güncelle" düğmesi çıkar.</p>
-        <label class="inline"><input type="checkbox" id="updAuto"> Gözetimsiz servisler yeni sürümü otomatik kursun</label>
-        <p class="muted">Servis yaklaşık saatte bir denetler; kurulumda o bilgisayardaki açık uzak oturumlar kesilmez, servis birkaç saniye içinde yeniden bağlanır.</p>
-      </div>
-      <div class="card">
-        <h2>Cihazlardaki sürümler</h2>
-        <div id="updVersions"></div>
-      </div>
-    </section>
-
-    <section id="tab-ayarlar" class="hidden">
-      <div class="card">
-        <h2>Sunucu</h2>
-        <p>Sürüm: <span id="srvVersion"></span> · Çevrimiçi cihaz: <span id="srvOnline"></span></p>
-        <p>Sertifika parmak izi (istemci ve ajan ayarlarına girilir):</p>
-        <code id="srvFp" class="fp"></code>
-        <div class="adminOnly">
-          <h2>Erişim</h2>
-          <label class="inline"><input type="checkbox" id="setRequireLogin"> Bağlanmak için kullanıcı girişi zorunlu</label>
-          <p class="muted">Açıkken yalnızca bu panelde tanımlı bir kullanıcıyla istemciden oturum açanlar bağlantı başlatabilir (cihaz parolası yine gerekir).</p>
+        <div class="grid2">
+          <div class="card"><h2>Son bağlantılar</h2><div id="dashLogs"></div></div>
+          <div class="card"><h2>Son alarmlar</h2><div id="dashAlarms"></div></div>
         </div>
-      </div>
-      <form id="pwForm" class="card narrow">
-        <h2>Parolamı değiştir</h2>
-        <label>Mevcut parola<input name="old" type="password" required></label>
-        <label>Yeni parola<input name="new" type="password" minlength="8" required></label>
-        <button type="submit">Değiştir</button>
-        <p id="pwMsg"></p>
-      </form>
-    </section>
-  </main>
+      </section>
+
+      <section id="tab-cihazlar" class="hidden">
+        <h1 class="ptitle">Cihazlar</h1>
+        <div class="card filters">
+          <label class="f">ID / ad<input id="devFilter" placeholder="Ara: ID, ad, grup, bilgisayar adı"></label>
+          <label class="f">Grup<select id="devGroup"><option value="">Tümü</option></select></label>
+          <label class="inline"><input type="checkbox" id="devOnlyOnline"> Yalnızca çevrimiçi</label>
+          <span class="grow"></span>
+          <span id="devSummary" class="muted"></span>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th></th><th>ID</th><th>Ad</th><th>Bilgisayar</th><th>Grup</th><th>Tür</th><th>Son IP</th><th>Son görülme</th><th>Sürüm</th><th>İşlem</th></tr></thead>
+          <tbody id="devRows"></tbody>
+        </table></div>
+      </section>
+
+      <section id="tab-gruplar" class="hidden">
+        <h1 class="ptitle">Gruplar</h1>
+        <p class="muted">Cihazlar, Cihazlar sayfasındaki "Düzenle" penceresinden bir gruba atanır. Grup adına tıklayarak o grubun cihazlarını görün.</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Grup</th><th>Cihaz</th><th>Çevrimiçi</th><th>Gözetimsiz</th></tr></thead>
+          <tbody id="groupRows"></tbody>
+        </table></div>
+      </section>
+
+      <section id="tab-kayitlar" class="hidden">
+        <h1 class="ptitle">Bağlantı logları</h1>
+        <div class="card filters">
+          <label class="f">Cihaz ID<input id="logTarget" placeholder="Cihaz ID ile filtrele"></label>
+          <button id="logRefresh" class="ghost">Yenile</button>
+          <span class="grow"></span>
+          <button id="logCsv" class="ghost small"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Başlangıç</th><th>Süre</th><th>Hedef</th><th>Bağlanan</th><th>Kullanıcı</th><th>IP</th><th>Durum</th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table></div>
+      </section>
+
+      <section id="tab-dosya" class="hidden evsec" data-kind="file">
+        <h1 class="ptitle">Dosya logları</h1>
+        <p class="muted">Uzak oturumlarda iki bilgisayar arasında aktarılan dosyalar (ajan bildirir; 0.2.2 ve sonraki sürümler).</p>
+      </section>
+      <section id="tab-alarm" class="hidden evsec" data-kind="alarm">
+        <h1 class="ptitle">Alarm logları</h1>
+        <p class="muted">Hatalı cihaz parolası, hatalı 2FA kodu, izinsiz IP, engelli cihaza bağlanma ve hatalı panel girişi denemeleri.</p>
+      </section>
+      <section id="tab-console" class="hidden evsec" data-kind="console">
+        <h1 class="ptitle">Console logları</h1>
+        <p class="muted">Bu panelde yapılan işlemler: girişler, cihaz / kullanıcı değişiklikleri, ayarlar ve güncellemeler.</p>
+      </section>
+
+      <section id="tab-kullanicilar" class="hidden">
+        <h1 class="ptitle">Kullanıcılar</h1>
+        <form id="userForm" class="card filters">
+          <input name="username" placeholder="Kullanıcı adı" required>
+          <input name="password" type="password" placeholder="Parola (en az 8)" required minlength="8">
+          <select name="role"><option value="user">Kullanıcı (adres defteri)</option><option value="admin">Yönetici</option></select>
+          <button type="submit"><svg class="ic"><use href="#i-plus"/></svg>Ekle</button>
+        </form>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Durum</th><th>Oluşturma</th><th>İşlem</th></tr></thead>
+          <tbody id="userRows"></tbody>
+        </table></div>
+      </section>
+
+      <section id="tab-guncelleme" class="hidden">
+        <h1 class="ptitle">Güncelleme</h1>
+        <div class="card">
+          <h2>Yayımlanan sürüm</h2>
+          <div id="updCurrent" class="muted">Yayımlanmış güncelleme yok.</div>
+          <div class="row" style="margin-top:12px; flex-wrap:wrap">
+            <label class="inline"><input type="file" id="updFile" accept=".pnu"></label>
+            <button id="updUpload">Yükle ve yayımla</button>
+            <button id="updDelete" class="ghost">Yayımdan kaldır</button>
+          </div>
+          <p id="updMsg"></p>
+          <p class="muted">Derleme betiği <code>dist\ProgNEXT-&lt;sürüm&gt;.pnu</code> dosyasını üretir. Paket, derleme makinesindeki anahtarla imzalıdır;
+            istemciler imzayı doğrulamadan kurmaz. Açık olan ProgNEXT pencerelerinde "Güncelle" düğmesi çıkar.</p>
+          <label class="inline"><input type="checkbox" id="updAuto"> Gözetimsiz servisler yeni sürümü otomatik kursun</label>
+          <p class="muted">Servis yaklaşık saatte bir denetler; kurulumda o bilgisayardaki açık uzak oturumlar kesilmez, servis birkaç saniye içinde yeniden bağlanır.</p>
+        </div>
+        <div class="card">
+          <h2>Cihazlardaki sürümler</h2>
+          <div id="updVersions"></div>
+        </div>
+      </section>
+
+      <section id="tab-ayarlar" class="hidden">
+        <h1 class="ptitle">Ayarlar</h1>
+        <div class="card">
+          <h2>Sunucu</h2>
+          <p>Sürüm: <span id="srvVersion"></span> · Çevrimiçi cihaz: <span id="srvOnline"></span></p>
+          <p>Sertifika parmak izi (istemci ve ajan ayarlarına girilir):</p>
+          <code id="srvFp" class="fp"></code>
+          <div class="adminOnly">
+            <h2 style="margin-top:16px">Erişim</h2>
+            <label class="inline"><input type="checkbox" id="setRequireLogin"> Bağlanmak için kullanıcı girişi zorunlu</label>
+            <p class="muted">Açıkken yalnızca bu panelde tanımlı bir kullanıcıyla istemciden oturum açanlar bağlantı başlatabilir (cihaz parolası yine gerekir).</p>
+          </div>
+        </div>
+        <div class="card adminOnly" id="kvkkCard">
+          <h2>Kişisel veriler (KVKK)</h2>
+          <p class="muted">Bu sunucu; bağlanan kişilerin IP adresini, bilgisayar ve kullanıcı adını, bağlantı zamanlarını, aktarılan dosyaların adını ve panel işlemlerini kaydeder. Dosya içerikleri ve ekran görüntüleri sunucuda saklanmaz (bağlantı uçtan uca şifrelidir).</p>
+          <div class="filters plain">
+            <label class="f">Günlükleri saklama süresi<select id="setRetention">
+              <option value="30">30 gün</option><option value="90">90 gün</option><option value="180">180 gün</option>
+              <option value="365">1 yıl</option><option value="730">2 yıl</option></select></label>
+            <button type="button" class="ghost" id="purgeOld">Süresi dolanları şimdi sil</button>
+            <button type="button" class="danger" id="purgeAll">Tüm günlükleri sil</button>
+          </div>
+          <p class="muted small">Süresi dolan kayıtlar 6 saatte bir kendiliğinden silinir. Saklama süresini kurumunuzun kişisel veri saklama ve imha politikasına göre seçin.</p>
+          <p id="purgeMsg" class="muted"></p>
+          <div class="kvkk-note">
+            <b>Veri konumu:</b> Günlükler yalnızca bu sunucuda tutulur. Sunucu Türkiye dışında (yurt dışı veri merkezi veya bulut) çalışıyorsa bu, kişisel verilerin yurt dışına aktarılması sayılır; KVKK'nın yurt dışına aktarım şartlarını (yeterlilik kararı, standart sözleşme veya açık rıza) sağlamanız gerekir. Mümkünse sunucuyu Türkiye'de barındırın.
+          </div>
+          <div class="kvkk-note">
+            <b>Aydınlatma:</b> Bağlandığınız kişilere (çalışanlar, müşteriler) ProgNEXT ile hangi verilerin işlendiğini bildiren bir aydınlatma metni sunmak, veri sorumlusu olarak kurumunuzun yükümlülüğüdür. Sunucu paketindeki <code>KVKK-AYDINLATMA-SABLONU.txt</code> dosyasını kendinize göre doldurup kullanabilirsiniz.
+          </div>
+        </div>
+        <form id="pwForm" class="card narrow">
+          <h2>Parolamı değiştir</h2>
+          <label>Mevcut parola<input name="old" type="password" required></label>
+          <label>Yeni parola<input name="new" type="password" minlength="8" required></label>
+          <button type="submit">Değiştir</button>
+          <p id="pwMsg"></p>
+        </form>
+        <div class="card about">
+          <img src="progress-logo.png" alt="Progress" class="corp lg">
+          <div><b>ProgNEXT Web Console</b><div class="muted">PROGRESS YAZILIM A.Ş. · İzmir · info@progress.tr</div>
+            <div class="muted small">© 2026 PROGRESS YAZILIM A.Ş. Tüm hakları saklıdır.</div></div>
+        </div>
+      </section>
+    </main>
+  </div>
 </div>
+
+<template id="evTpl">
+  <div class="card filters">
+    <label class="f">Ara<input class="evQ" placeholder="Cihaz, kişi, IP veya ayrıntı"></label>
+    <label class="f">Zaman<select class="evSince"><option value="1">Son 24 saat</option><option value="7" selected>Son 7 gün</option><option value="30">Son 30 gün</option><option value="0">Tümü</option></select></label>
+    <button class="ghost evRefresh">Yenile</button>
+    <span class="grow"></span>
+    <button class="ghost small evCsv"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Zaman</th><th>İşlem</th><th>Cihaz</th><th>Kişi</th><th>IP</th><th>Ayrıntı</th></tr></thead>
+    <tbody class="evRows"></tbody>
+  </table></div>
+</template>
 
 <dialog id="devDialog">
   <form id="devForm" method="dialog" class="narrow">
     <h2>Cihaz <span id="devDlgId"></span></h2>
     <label>Ad<input name="alias" maxlength="64"></label>
-    <label>Grup<input name="group" maxlength="64"></label>
+    <label>Grup<input name="group" maxlength="64" list="groupList"></label>
+    <datalist id="groupList"></datalist>
     <label>Not<textarea name="note" rows="3" maxlength="500"></textarea></label>
     <label class="inline"><input type="checkbox" name="blocked"> Engelli (bağlantıları reddet)</label>
     <div class="row">

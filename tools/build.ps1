@@ -20,6 +20,8 @@ if ($LASTEXITCODE -ne 0) { throw "pnimza derlenemedi" }
 $pub = (& dist\pnimza.exe keygen $Anahtar).Trim()
 if ($LASTEXITCODE -ne 0) { throw "imza anahtarı hazırlanamadı" }
 
+# Ortak arayüz betikleri (ikonlar, çoklu dil) yönetim paneline de kopyalanır
+Copy-Item internal\client\web\icons.js, internal\client\web\i18n.js, internal\client\web\progress-logo.png internal\server\web\ -Force
 go run ./tools/ikon $version   # exe ikonu + sürüm bilgisi (.syso)
 if ($LASTEXITCODE -ne 0) { throw "ikon üretilemedi" }
 
@@ -63,6 +65,10 @@ foreach ($f in Get-ChildItem tools\sunucu\*.bat, tools\sunucu\*.md) {
   $t = [IO.File]::ReadAllText($f.FullName) -replace "`r?`n", "`r`n"
   [IO.File]::WriteAllText((Join-Path (Resolve-Path $pkg) $f.Name), $t, $utf8)
 }
+# Lisans sözleşmesi (kurulum betiği gösterir ve onay ister)
+[IO.File]::WriteAllText((Join-Path (Resolve-Path $pkg) "LISANS.txt"), ([IO.File]::ReadAllText("internal\lisans\LISANS-TR.txt") -replace "`r?`n", "`r`n"), $utf8)
+[IO.File]::WriteAllText((Join-Path (Resolve-Path $pkg) "LICENSE-EN.txt"), ([IO.File]::ReadAllText("internal\lisans\LISANS-EN.txt") -replace "`r?`n", "`r`n"), $utf8)
+[IO.File]::WriteAllText((Join-Path (Resolve-Path $pkg) "KVKK-AYDINLATMA-SABLONU.txt"), ([IO.File]::ReadAllText("internal\lisans\KVKK-AYDINLATMA-SABLONU.txt") -replace "`r?`n", "`r`n"), $utf8)
 Compress-Archive -Path "$pkg\*" -DestinationPath "$pkg.zip" -Force
 
 Write-Host "Sürüm $version, güncelleme açık anahtarı $($pub.Substring(0,16))…"

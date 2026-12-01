@@ -135,6 +135,9 @@ func (h *Home) apiPrefsClient(w http.ResponseWriter, r *http.Request) {
 		default:
 			in.Opt.Theme = ""
 		}
+		if in.Opt.Lang != "tr" && in.Opt.Lang != "en" {
+			in.Opt.Lang = ""
+		}
 	}
 	proxyChanged := false
 	h.Cfg.Update(func(c *Config) {

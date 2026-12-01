@@ -60,7 +60,16 @@ async function refresh() {
     sl.append(el("div", { class: "row", style: "padding:4px 0" },
       el("span", { class: "dot on" }),
       el("span", { class: "grow" }, s.in.ClientName || "?", " ", el("span", { class: "muted" }, s.in.ClientIP)),
-      el("button", { class: "small danger", onclick: () => api("POST", "kick", { session: s.in.Session }) }, icon("power"), "Kes")));
+      el("button", { class: "fb sm" + (s.no_audio ? " off" : ""), "data-tip": s.no_audio ? "Ses paylaşılmıyor" : "Ses paylaşılıyor",
+        "data-tipsub": "Bu bilgisayarda çalan ses destek verene gider. Tıklayın: " + (s.no_audio ? "paylaş" : "sessize al"),
+        onclick: () => api("POST", "control", { session: s.in.Session, no_audio: !s.no_audio }).then(refresh) }, icon(s.no_audio ? "volume-x" : "volume")),
+      el("button", { class: "fb sm" + (s.no_input ? " off" : ""), "data-tip": s.no_input ? "Kontrol durduruldu" : "Kontrol izni var",
+        "data-tipsub": "Destek veren klavye ve farenizi kullanabilir. Tıklayın: " + (s.no_input ? "izin ver" : "durdur"),
+        onclick: () => api("POST", "control", { session: s.in.Session, no_input: !s.no_input }).then(refresh) }, icon(s.no_input ? "mouse-off" : "mouse")),
+      el("button", { class: "fb sm" + (s.no_record ? " off" : "") + (s.recording ? " recon" : ""), "data-tip": s.recording ? "Destek veren bu oturumu kaydediyor" : (s.no_record ? "Kayıt yasak" : "Kayda izin var"),
+        "data-tipsub": "Destek veren oturumu video olarak kaydedebilir; kayıt sürerken ekranınızın üstünde kırmızı uyarı görünür. Tıklayın: " + (s.no_record ? "izin ver" : "yasakla"),
+        onclick: () => api("POST", "control", { session: s.in.Session, no_record: !s.no_record }).then(refresh) }, icon("rec")),
+      el("button", { class: "fb sm red", "data-tip": "Bağlantıyı kes", onclick: () => api("POST", "kick", { session: s.in.Session }) }, icon("x"))));
   }
   $("#sessBox").style.display = state.sessions.length ? "" : "none";
 
@@ -97,10 +106,39 @@ function renderInstall(i) {
   $("#installDir").textContent = "Kurulu: " + i.dir;
 }
 $("#installLater").addEventListener("click", () => { installDismissed = true; $("#installBox").classList.add("hidden"); });
+// Lisans sözleşmesi penceresi. forInstall: onay kutusu ve "Kabul ediyorum, kur" gösterilir; kabul edilirse true döner.
+async function showLicense(forInstall) {
+  const dlg = $("#licDlg");
+  if (!$("#licText").textContent) {
+    try { $("#licText").textContent = await (await fetch("api/license?dil=" + (window.LANG || "tr"))).text(); } catch (e) { $("#licText").textContent = e.message; }
+  }
+  $("#licAccept").checked = false; $("#licOk").disabled = true;
+  $("#licAcceptRow").classList.toggle("hidden", !forInstall);
+  $("#licOk").classList.toggle("hidden", !forInstall);
+  $("#licCancel").textContent = T(forInstall ? "Vazgeç" : "Kapat");
+  $("#licText").scrollTop = 0;
+  dlg.showModal();
+  return new Promise((res) => dlg.addEventListener("close", () => res(forInstall && dlg.returnValue === "ok" && $("#licAccept").checked), { once: true }));
+}
+window.showLicense = showLicense;
+$("#licAccept").addEventListener("change", (e) => { $("#licOk").disabled = !e.target.checked; });
+$("#passLicLink").addEventListener("click", (e) => { e.preventDefault(); showLicense(false); });
+// Kişisel veri bilgilendirmesi (KVKK)
+async function showPrivacy() {
+  if (!$("#privText").textContent) {
+    try { $("#privText").textContent = await (await fetch("api/privacy?dil=" + (window.LANG || "tr"))).text(); } catch {}
+  }
+  $("#privDlg").showModal();
+}
+window.showPrivacy = showPrivacy;
+document.querySelectorAll(".privLink").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); showPrivacy(); }));
+
 $("#installBtn").addEventListener("click", async () => {
-  $("#installErr").textContent = ""; $("#installBtn").disabled = true; $("#installBtn span").textContent = "Kuruluyor…";
+  $("#installErr").textContent = "";
+  if (!(await showLicense(true))) { $("#installErr").textContent = T("Kurulum için lisans sözleşmesini kabul etmelisiniz."); return; }
+  $("#installBtn").disabled = true; $("#installBtn span").textContent = "Kuruluyor…";
   try {
-    await api("POST", "install", { desktop: $("#installDesktop").checked });
+    await api("POST", "install", { desktop: $("#installDesktop").checked, accept_license: true });
     $("#installBtn span").textContent = "Kuruldu, açılıyor…";
   } catch (e) { $("#installErr").textContent = e.message; $("#installBtn").disabled = false; $("#installBtn span").textContent = "Bu bilgisayara kur"; }
 });
@@ -151,9 +189,7 @@ function renderLists() {
   const match = (...f) => !q || f.join(" ").toLowerCase().includes(q);
   const lr = $("#listRecent"); lr.replaceChildren();
   for (const r of (state.recent || []).filter(r => match(r.id, r.name))) {
-    lr.append(el("div", { class: "item", ondblclick: () => quick(r.id), onclick: () => pick(r.id) },
-      el("span", { class: "mono" }, fmtId(r.id)), el("span", { class: "name grow" }, r.name),
-      el("span", { class: "muted" }, ago(r.last))));
+    lr.append(peerCard({ id: r.id, title: fmtId(r.id), sub: r.name, when: ago(r.last), recent: true }));
   }
   if (!lr.children.length) lr.append(el("p", { class: "muted" }, "Henüz bağlantı yok."));
   const lb = $("#listBook"); lb.replaceChildren();
@@ -164,16 +200,60 @@ function renderLists() {
   let lastGroup = null;
   for (const b of book.filter(b => match(b.id, b.alias, b.hostname, b.group))) {
     if (b.group !== lastGroup) { lastGroup = b.group; lb.append(el("h2", { style: "margin:10px 0 4px" }, b.group || "Grupsuz")); }
-    lb.append(el("div", { class: "item", ondblclick: () => quick(b.id), onclick: () => pick(b.id) },
-      el("span", { class: "dot" + (b.online ? " on" : "") }),
-      el("span", { class: "mono" }, fmtId(b.id)),
-      el("span", { class: "name grow" }, b.alias || b.hostname, b.alias ? el("span", { class: "muted" }, "  " + b.hostname) : ""),
-      el("span", { class: "muted" }, b.online ? "çevrimiçi" : ago(b.last_seen))));
+    lb.append(peerCard({ id: b.id, title: b.alias || fmtId(b.id), sub: b.alias ? fmtId(b.id) + " · " + (b.hostname || "") : b.hostname,
+      when: b.online ? "çevrimiçi" : ago(b.last_seen), online: b.online }));
   }
   if (!lb.children.length) lb.append(el("p", { class: "muted" }, "Kayıt yok."));
 }
 
 function pick(id) { $("#rid").value = fmtId(id); $("#rpw").focus(); }
+
+// Cihaz kartı (RustDesk'teki gibi): renkli kutuda baş harf, ID / ad, çevrimiçi noktası, ⋮ menüsü
+const tileColors = ["#5b4bdb", "#b4235a", "#0f8f6f", "#c2410c", "#2563eb", "#7c3aed", "#0e7490", "#a16207"];
+function tileColor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return tileColors[h % tileColors.length]; }
+function peerCard(p) {
+  const name = (p.sub || p.title || "?").trim();
+  const more = el("button", { class: "icon pc-more", "data-tip": "Diğer", id: "pm-" + p.id + (p.recent ? "r" : "b"),
+    onclick: (e) => { e.stopPropagation(); openMenu(e.currentTarget, "", [
+      { label: "Bağlan", icon: "arrow-right", click: () => pick(p.id) },
+      { label: "ID'yi kopyala", icon: "copy", click: () => navigator.clipboard && navigator.clipboard.writeText(p.id) },
+      p.recent && { sep: true },
+      p.recent && { label: "Listeden kaldır", icon: "trash", danger: true, click: async () => { await api("POST", "recent/remove", { id: p.id }); refresh(); } },
+    ]); } }, icon("more"));
+  return el("div", { class: "pcard", ondblclick: () => quick(p.id), onclick: () => pick(p.id), title: p.id },
+    el("div", { class: "pc-tile", style: "background:" + tileColor(p.id) }, icon("monitor")),
+    el("div", { class: "pc-body" },
+      el("div", { class: "pc-title" }, p.online !== undefined ? el("span", { class: "dot" + (p.online ? " on" : "") }) : "", el("span", { class: "clip" }, p.title)),
+      el("div", { class: "pc-sub muted clip" }, p.sub || ""),
+      el("div", { class: "pc-when muted" }, p.when || "")),
+    more);
+}
+
+// Bu bilgisayara gelen bağlantıların geçmişi
+async function loadIncoming() {
+  const box = $("#listIncoming");
+  let list = [];
+  try { list = await api("GET", "incoming-log"); } catch {}
+  const q = $("#search").value.trim().toLowerCase();
+  list = list.filter(e => !q || [e.name, e.user, e.ip].join(" ").toLowerCase().includes(q));
+  const dur = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} ${T("sa")} ${m} ${T("dk")}` : m ? `${m} ${T("dk")} ${s % 60} ${T("sn")}` : `${s} ${T("sn")}`; };
+  const when = (u) => new Date(u * 1000).toLocaleString(window.LANG === "en" ? "en-GB" : "tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  box.replaceChildren(
+    list.length ? el("table", { class: "inlog" },
+      el("tr", {}, el("th", {}, "Bilgisayar"), el("th", {}, "IP"), el("th", {}, "Tarih"), el("th", {}, "Süre")),
+      ...list.map(e => el("tr", {}, el("td", {}, el("b", {}, e.name || "Bilinmeyen"), e.user ? el("span", { class: "muted" }, " · " + e.user) : ""),
+        el("td", { class: "mono" }, e.ip), el("td", {}, when(e.start)), el("td", {}, dur(e.end - e.start))))) : el("p", { class: "muted" }, "Kayıt yok."),
+    list.length ? el("div", { class: "row", style: "margin-top:8px" }, el("span", { class: "grow" }),
+      el("button", { class: "small ghost", onclick: async () => { if (confirm("Bağlantı geçmişi silinsin mi?")) { await api("POST", "incoming-log/clear"); loadIncoming(); } } }, icon("trash"), "Geçmişi temizle")) : "");
+}
+let cardView = true;
+$("#viewMode").addEventListener("click", () => {
+  cardView = !cardView;
+  $("#listRecent").classList.toggle("cards", cardView); $("#listBook").classList.toggle("cards", cardView);
+  $("#viewMode").querySelector("use").setAttribute("href", cardView ? "#i-list" : "#i-grid");
+  $("#viewMode").dataset.tip = cardView ? "Liste görünümü" : "Kart görünümü";
+  refreshTip($("#viewMode"));
+});
 function quick(id) { pick(id); }
 
 async function loadBook() {
@@ -187,9 +267,12 @@ document.querySelectorAll(".tabs button[data-tab]").forEach(b => b.addEventListe
   document.querySelectorAll(".tabs button[data-tab]").forEach(x => x.classList.toggle("active", x === b));
   $("#listRecent").classList.toggle("hidden", tab !== "recent");
   $("#listBook").classList.toggle("hidden", tab !== "book");
+  $("#listIncoming").classList.toggle("hidden", tab !== "incoming");
+  $("#viewMode").classList.toggle("hidden", tab === "incoming");
   if (tab === "book") loadBook();
+  if (tab === "incoming") loadIncoming();
 }));
-$("#search").addEventListener("input", renderLists);
+$("#search").addEventListener("input", () => { renderLists(); if (tab === "incoming") loadIncoming(); });
 
 $("#connectForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -221,7 +304,7 @@ $("#forgetBtn").addEventListener("click", async () => {
 let passAction = "install";
 function askPass(action, title) {
   passAction = action; $("#passTitle").textContent = title; $("#passErr").textContent = "";
-  $("#passForm").reset(); $("#passDlg").showModal();
+  $("#passForm").reset(); $("#passLicRow").classList.toggle("hidden", action !== "install"); $("#passKvkk").classList.toggle("hidden", action !== "install"); $("#passDlg").showModal();
 }
 $("#svcInstall").addEventListener("click", () => {
   if (!state.settings.server) { alert("Önce Ayarlar'dan sunucu adresini girin."); return; }
@@ -240,13 +323,14 @@ $("#passForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;
   if (f.p1.value !== f.p2.value) { $("#passErr").textContent = "Parolalar aynı değil."; return; }
+  if (passAction === "install" && !f.lic.checked) { $("#passErr").textContent = "Kurulum için lisans sözleşmesini kabul etmelisiniz."; return; }
   try {
     if (passAction === "permpass") {
       const r = await api("POST", "prefs/permpass", { password: f.p1.value });
       $("#passDlg").close();
       openSettingsPage("guvenlik");
       if (r && r.elevated) alert("Yönetici izni penceresini onaylayın; kalıcı parola servise uygulanacak.");
-    } else { await api("POST", "service", { action: passAction, password: f.p1.value }); $("#passDlg").close(); }
+    } else { await api("POST", "service", { action: passAction, password: f.p1.value, accept_license: passAction === "install" }); $("#passDlg").close(); }
   }
   catch (err) { $("#passErr").textContent = err.message; }
 });

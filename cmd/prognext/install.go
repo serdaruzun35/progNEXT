@@ -38,7 +38,18 @@ func runInstall(args []string) {
 	fs := flag.NewFlagSet("kur", flag.ExitOnError)
 	quiet := fs.Bool("sessiz", false, "soru/ileti gösterme, kurulumdan sonra açma")
 	desktop := fs.Bool("masaustu", true, "masaüstü kısayolu oluştur")
+	accept := fs.Bool("lisans-kabul", false, "ProgNEXT Son Kullanıcı Lisans Sözleşmesi'ni kabul ettiğinizi belirtir (zorunlu)")
 	fs.Parse(args)
+	if !*accept {
+		msg := "Kurulum için lisans sözleşmesini kabul etmelisiniz.\n\n" +
+			"Sözleşmeyi programın Ayarlar → Hakkında bölümünden okuyabilirsiniz. Komut satırından kurarken --lisans-kabul seçeneğini ekleyin."
+		log.Print("kurulum: lisans sözleşmesi kabul edilmedi (--lisans-kabul yok)")
+		if !*quiet {
+			win.MessageBox(title, msg, false, true)
+		}
+		os.Exit(2)
+	}
+	client.RecordLicense()
 	if err := client.Install(client.InstallOptions{Desktop: *desktop}); err != nil {
 		log.Printf("kurulum: %v", err)
 		if !*quiet {

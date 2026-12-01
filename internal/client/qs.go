@@ -28,6 +28,9 @@ func QSConfigPath() string {
 	return filepath.Join(d, "ProgNEXT", "quicksupport.json")
 }
 
+// qsLogPath Quick Support'a gelen bağlantıların geçmişi.
+func qsLogPath() string { return connLogPath("quicksupport-gecmis.json") }
+
 // QuickSupport Quick Support penceresinin arka ucu.
 type QuickSupport struct {
 	mu        sync.Mutex
@@ -108,8 +111,12 @@ func (q *QuickSupport) run() {
 		},
 		func(in agent.Incoming) {
 			q.mu.Lock()
+			s := q.sessions[in.Session]
 			delete(q.sessions, in.Session)
 			q.mu.Unlock()
+			if s != nil {
+				AddConnLog(qsLogPath(), s)
+			}
 			// Bir destek oturumu bitince parola yenilenir: aynı parolayla tekrar girilemez
 			q.newPassword()
 		})
@@ -132,6 +139,7 @@ func (q *QuickSupport) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", staticFiles())
 	mux.HandleFunc("GET /api/state", q.apiState)
+	mux.HandleFunc("GET /api/privacy", apiPrivacy)
 	mux.HandleFunc("POST /api/newpass", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"password": q.newPassword()})
 	})
@@ -147,6 +155,19 @@ func (q *QuickSupport) Handler() http.Handler {
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/server", q.apiServer)
+	mux.HandleFunc("POST /api/control", func(w http.ResponseWriter, r *http.Request) {
+		var in controlReq
+		readJSON(r, &in)
+		q.mu.Lock()
+		s := q.sessions[in.Session]
+		q.mu.Unlock()
+		controlSession(s, in.NoAudio, in.NoInput, in.NoRecord, in.Disconnect)
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/history/clear", func(w http.ResponseWriter, r *http.Request) {
+		ClearConnLog(qsLogPath())
+		writeJSON(w, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /api/trust", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Fingerprint string }
 		if readJSON(r, &in) != nil || in.Fingerprint == "" {
@@ -173,6 +194,7 @@ func (q *QuickSupport) apiState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"id": q.id, "password": q.tempPw, "online": q.online, "error": q.err, "untrusted": q.untrusted,
 		"server": q.cfg.Server, "server_fixed": DefaultServer != "", "sessions": sessions, "version": proto.Version,
+		"history": LoadConnLog(qsLogPath()),
 	})
 }
 

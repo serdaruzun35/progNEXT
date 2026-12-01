@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"prognext/internal/e2e"
+	"prognext/internal/win"
 )
 
 //go:embed web
@@ -73,6 +74,7 @@ func OpenWindow(title, url string, w, h uint, onClose func()) bool {
 	}
 	defer wv.Destroy()
 	wv.Bind("pencereBasligi", func(t string) { wv.SetTitle(t) })
+	wv.Bind("tamEkran", func() bool { return win.ToggleFullscreen(uintptr(wv.Window())) })
 	wv.Navigate(url)
 	wv.Run()
 	if onClose != nil {

@@ -17,6 +17,7 @@ type Policy struct {
 	NoBlock     bool `json:"no_block,omitempty"`     // karşı tarafın yerel klavye/fareyi engellemesi
 	NoPrivacy   bool `json:"no_privacy,omitempty"`   // gizlilik modu (ekranı karartma)
 	NoTerminal  bool `json:"no_terminal,omitempty"`  // uzak terminal
+	NoAudio     bool `json:"no_audio,omitempty"`     // bilgisayarın sesini karşıya aktarma
 	AllowRDP    bool `json:"allow_rdp,omitempty"`    // RDP oturumlarına bağlanmaya izin ver (gözetimsiz servis)
 
 	RecordIncoming bool `json:"record_incoming,omitempty"` // gelen oturumları bu bilgisayarda kaydet

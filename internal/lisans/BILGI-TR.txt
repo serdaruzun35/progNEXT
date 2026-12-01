@@ -1,0 +1,17 @@
+UZAK BAĞLANTIDA KİŞİSEL VERİLERİNİZ
+
+Bu bilgisayara ProgNEXT ile uzaktan bağlanıldığında aşağıdaki veriler işlenir:
+
+• Görüntü ve kontrol: Bağlanan kişi ekranınızı görür; izin verdiğiniz sürece klavye ve farenizi kullanabilir. Ekran görüntüsü yalnızca bağlanan kişiye, uçtan uca şifreli olarak iletilir; sunucuda saklanmaz.
+• Ses: Bilgisayarınızda çalan ses (paylaşımı kapatmadıysanız) bağlanan kişiye iletilir.
+• Bağlantı kayıtları: Bağlanan kişinin bilgisayar adı ve IP adresi, bu bilgisayarın ID'si ve bağlantının başlangıç / bitiş zamanı, destek veren kuruluşun sunucusunda ve bu bilgisayarda (bağlantı geçmişi) kaydedilir.
+• Dosyalar: Aktarılan dosyaların adı ve boyutu kaydedilir; dosya içerikleri sunucuda saklanmaz.
+• Oturum kaydı: Bağlanan kişi oturumu video olarak kaydedebilir. Kayıt sürerken ekranınızın üstünde kırmızı "Oturum kaydediliyor" uyarısı görünür. Quick Support penceresinden veya bağlantı panelinden kayda izin vermeyebilirsiniz.
+
+Haklarınız ve kontrolünüz:
+• Bağlantı sürerken ekranınızın üstünde bağlanan kişinin adını gösteren bir uyarı bandı bulunur.
+• Bağlantıyı istediğiniz an "Bağlantıyı kes" düğmesiyle veya pencereyi kapatarak sonlandırabilirsiniz.
+• Sesi paylaşmayı, uzaktan kontrolü ve kaydı panelden durdurabilirsiniz.
+• Ekranınızda başkalarına ait kişisel veriler veya şifreler varsa bağlantıdan önce kapatmanız önerilir.
+
+Bu verilerin veri sorumlusu, size destek veren / bu bağlantıyı yapan kuruluştur. Verilerinizin işlenmesi, saklama süresi ve 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun 11. maddesindeki haklarınız (bilgi talep etme, düzeltme, silme vb.) için o kuruluşa başvurun.

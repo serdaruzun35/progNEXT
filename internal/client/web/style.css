@@ -318,3 +318,89 @@ a.plink { color: var(--accent); }
 .qs-active { border: 2px solid var(--ok); }
 .qs-sess { gap: 8px; }
 .qs-foot { margin: 0; text-align: center; }
+
+/* ---- Yüzen araç çubuğu (uzak ekran) ---- */
+.viewer { position: relative; display: block; background: #000; }
+.viewer > .stagewrap { position: absolute; inset: 0; }
+.ftb { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: opacity .2s; }
+.ftb > * { pointer-events: auto; }
+.ftb-bar { display: flex; gap: 8px; padding: 7px 9px; background: #1c1e23; border: 1px solid #3b4049; border-top: 0; border-radius: 0 0 12px 12px; box-shadow: 0 8px 22px rgba(0,0,0,.5); }
+.fb { width: 40px; height: 40px; padding: 0; border-radius: 9px; background: #2f86f6; color: #fff; transition: background .12s, transform .08s; }
+.fb:hover { background: #4a97ff; }
+.fb:active { transform: scale(.94); }
+.fb .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+.fb.on { background: #1b5fc9; box-shadow: inset 0 0 0 2px #a8cbff; }
+.fb.off { background: #59606d; }
+.fb.rec { width: auto; padding: 0 10px; gap: 5px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.fb.rec .recdot { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.fb.rec.on { background: #e5484d; box-shadow: none; }
+.fb.rec.on .recdot { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+.fb.red { background: #f0565a; }
+.fb.red:hover { background: #ff6d71; }
+.ftb-handle { margin-top: 6px; display: flex; align-items: center; gap: 2px; padding: 2px 5px; max-width: calc(100vw - 20px); background: #1c1e23; border: 1px solid #3b4049; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.45); color: #c9ced8; font-size: 12px; white-space: nowrap; }
+.hb { padding: 3px 5px; background: transparent; color: #3d8cff; border-radius: 6px; }
+.hb:hover { background: #2b2f37; }
+.hb .ic { width: 17px; height: 17px; }
+#dragBtn { cursor: grab; color: #aeb4bf; }
+#dragBtn:active { cursor: grabbing; }
+.ftb-title { font-weight: 600; max-width: 260px; padding: 0 4px; min-width: 0; }
+.ftb-handle .badge { background: #2b2f37; color: #c9ced8; }
+.ftb-handle .badge.warnb { background: #5a3d06; color: #ffd58a; }
+.ftb-handle #stats { display: inline; color: #8b93a5; padding: 0 4px; }
+.ftb.collapsed .ftb-bar { display: none; }
+.ftb.collapsed .ftb-handle { margin-top: 0; border-top: 0; border-radius: 0 0 8px 8px; }
+.ftb.collapsed .ftb-title, .ftb.collapsed #stats, .ftb.collapsed #desk { display: none !important; }
+.pop-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.pop-item .pop-ic { color: var(--accent); }
+.pop-item.danger { color: var(--bad); background: transparent; }
+.pop-item.danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.pop-item.danger .pop-ic { color: var(--bad); }
+.pop-txt { display: flex; flex-direction: column; }
+.pop-txt small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.pop-item:disabled { opacity: .45; }
+@media (max-width: 560px) { .fb { width: 34px; height: 34px; } .ftb-bar { gap: 5px; padding: 5px 6px; } .ftb-title { max-width: 120px; } }
+
+/* ---- Progress logosu, lisans penceresi ---- */
+.qs-corp { height: 28px; width: auto; border-radius: 5px; background: #fff; padding: 2px 4px; flex: none; }
+.about-corp { height: 44px; width: auto; border-radius: 8px; background: #fff; padding: 4px 8px; border: 1px solid var(--line); }
+.about-copy { margin-top: 12px; }
+.licdlg { width: min(720px, calc(100vw - 32px)); }
+.licdlg h1 { font-size: 17px; }
+.lic-corp { height: 30px; width: auto; border-radius: 5px; background: #fff; padding: 2px 4px; }
+.lictext { white-space: pre-wrap; font: 12.5px/1.5 "Segoe UI", system-ui, sans-serif; max-height: min(52vh, 460px); overflow: auto; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); user-select: text; }
+/* Quick Support bağlantı paneli ve geçmiş */
+.qs-ctl { display: flex; justify-content: space-around; margin-top: 6px; }
+.qs-ctl > div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.qs-ctl .fb { width: 46px; height: 46px; }
+.qs-ctl .fb .ic { width: 24px; height: 24px; }
+.qs-hist { gap: 4px; }
+.qs-hlist { display: flex; flex-direction: column; max-height: 150px; overflow: auto; scrollbar-width: thin; }
+.qs-hrow { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.qs-hrow:first-child { border-top: 0; }
+
+/* ---- Cihaz kartları (son bağlantılar / adres defteri) ---- */
+.list.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; align-content: start; }
+.pcard { position: relative; display: flex; align-items: stretch; min-height: 54px; border-radius: 8px; background: var(--code); border: 1px solid var(--line); cursor: pointer; overflow: hidden; }
+.pcard:hover { border-color: var(--accent); }
+.pc-tile { width: 50px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; }
+.pc-tile .ic { width: 24px; height: 24px; }
+.pc-body { flex: 1; min-width: 0; padding: 6px 4px 6px 10px; display: flex; flex-direction: column; justify-content: center; }
+.pc-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; font-family: "Cascadia Mono", Consolas, monospace; }
+.pc-sub, .pc-when { font-size: 11.5px; }
+.pc-more { align-self: center; padding: 6px 4px; color: var(--muted); }
+.list:not(.cards) .pcard { min-height: 40px; margin-bottom: 4px; }
+.list:not(.cards) .pc-tile { width: 36px; }
+.list:not(.cards) .pc-body { flex-direction: row; align-items: center; gap: 12px; }
+.list:not(.cards) .pc-sub { flex: 1; }
+.inlog { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.inlog th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.inlog td { padding: 5px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.fb.sm { width: 30px; height: 30px; border-radius: 7px; }
+.fb.sm .ic { width: 17px; height: 17px; }
+.qs-recnote { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #fff; background: #c82323; border-radius: 6px; padding: 4px 8px; }
+.qs-recnote .recdot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s steps(2) infinite; }
+.fb.recon { background: #e5484d; }
+.privnote { font-size: 11.5px; text-align: center; margin: 0; }
+.privnote a { color: var(--accent); }
+.kvkk-text { white-space: pre-wrap; font: 12.5px/1.5 "Segoe UI", system-ui, sans-serif; max-height: min(55vh, 420px); overflow: auto; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); user-select: text; }

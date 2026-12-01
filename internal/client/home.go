@@ -97,6 +97,7 @@ func (h *Home) Start() {
 	h.pendingIn = map[string]agent.Incoming{}
 	h.newTempPassword()
 	go h.updateLoop()
+	go h.recordPruneLoop()
 	go func() {
 		for {
 			if ServiceState() == "çalışıyor" {
@@ -179,8 +180,12 @@ func (h *Home) startAgent() {
 		},
 		func(in agent.Incoming) {
 			h.mu.Lock()
+			s := h.sessions[in.Session]
 			delete(h.sessions, in.Session)
 			h.mu.Unlock()
+			if s != nil {
+				AddConnLog(connLogPath("gelen-gecmis.json"), s)
+			}
 		})
 	go a.Run(ctx)
 }
@@ -224,10 +229,44 @@ func (h *Home) Handler() http.Handler {
 	mux.HandleFunc("POST /api/newpass", h.apiNewPass)
 	mux.HandleFunc("POST /api/confirm", h.apiConfirm)
 	mux.HandleFunc("POST /api/kick", h.apiKick)
+	mux.HandleFunc("POST /api/control", func(w http.ResponseWriter, r *http.Request) {
+		var in controlReq
+		readJSON(r, &in)
+		h.mu.Lock()
+		s := h.sessions[in.Session]
+		h.mu.Unlock()
+		controlSession(s, in.NoAudio, in.NoInput, in.NoRecord, in.Disconnect)
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/recent/remove", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID string `json:"id"`
+		}
+		readJSON(r, &in)
+		h.Cfg.Update(func(c *Config) {
+			out := c.Recent[:0]
+			for _, x := range c.Recent {
+				if x.ID != in.ID {
+					out = append(out, x)
+				}
+			}
+			c.Recent = out
+		})
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /api/incoming-log", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, LoadConnLog(connLogPath("gelen-gecmis.json")))
+	})
+	mux.HandleFunc("POST /api/incoming-log/clear", func(w http.ResponseWriter, r *http.Request) {
+		ClearConnLog(connLogPath("gelen-gecmis.json"))
+		writeJSON(w, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /api/forget-peers", h.apiForgetPeers)
 	mux.HandleFunc("POST /api/service", h.apiService)
 	mux.HandleFunc("POST /api/update", h.apiUpdate)
 	mux.HandleFunc("POST /api/install", h.apiInstall)
+	mux.HandleFunc("GET /api/license", apiLicense)
+	mux.HandleFunc("GET /api/privacy", apiPrivacy)
 	mux.HandleFunc("GET /api/prefs", h.apiPrefs)
 	mux.HandleFunc("POST /api/prefs/client", h.apiPrefsClient)
 	mux.HandleFunc("POST /api/prefs/policy", h.apiPrefsPolicy)
@@ -513,10 +552,19 @@ func (h *Home) apiService(w http.ResponseWriter, r *http.Request) {
 		Action   string `json:"action"` // install | uninstall | password
 		Password string `json:"password"`
 		All      bool   `json:"all"` // uninstall: ayarları ve kimliği de sil
+		// install: lisans sözleşmesi onayı
+		AcceptLicense bool `json:"accept_license"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		jsonErr(w, "geçersiz istek")
 		return
+	}
+	if in.Action == "install" {
+		if !in.AcceptLicense {
+			jsonErr(w, "Kurulum için lisans sözleşmesini kabul etmelisiniz.")
+			return
+		}
+		h.Cfg.Update(func(c *Config) { c.LicenseAccepted = licenseStamp() })
 	}
 	h.Cfg.Reload()
 	args := []string{"service", in.Action}
@@ -578,9 +626,15 @@ func RunElevated(args []string) error {
 
 func (h *Home) apiInstall(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Desktop bool `json:"desktop"`
+		Desktop       bool `json:"desktop"`
+		AcceptLicense bool `json:"accept_license"`
 	}
 	readJSON(r, &in)
+	if !in.AcceptLicense {
+		jsonErr(w, "Kurulum için lisans sözleşmesini kabul etmelisiniz.")
+		return
+	}
+	h.Cfg.Update(func(c *Config) { c.LicenseAccepted = licenseStamp() })
 	if err := Install(InstallOptions{Desktop: in.Desktop}); err != nil {
 		jsonErr(w, err.Error())
 		return

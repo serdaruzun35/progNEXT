@@ -1,0 +1,75 @@
+PROGNEXT END USER LICENSE AGREEMENT
+
+Last updated: 1 December 2026
+
+IMPORTANT: Please read this agreement carefully. By installing, copying or using the ProgNEXT software you accept all terms of this agreement. If you do not accept them, do not install or use the software.
+
+1. PARTIES
+This End User License Agreement (the "Agreement") is concluded between PROGRESS YAZILIM A.Ş., located in İzmir, Türkiye (the "Licensor"; e-mail: info@progress.tr) and the natural or legal person installing or using the software (the "User"), upon electronic acceptance during installation.
+
+2. DEFINITIONS
+"Software": the ProgNEXT client application, ProgNEXT Quick Support, ProgNEXT Server, the unattended access service, the administration panel, and their updates, patches, documentation and all related files.
+"Remote Computer": the computer viewed or controlled through the Software.
+
+3. SCOPE OF LICENSE
+3.1. Subject to compliance with this Agreement, the Licensor grants the User a non-exclusive, non-transferable, non-sublicensable, limited right to use the Software for the User's internal business, within the user, device and term limits set by the Licensor and/or otherwise agreed.
+3.2. The Software is licensed, not sold. All rights not expressly granted in this Agreement are reserved by the Licensor.
+3.3. Fees, number of users/devices and license term are set out in a separate agreement, offer or invoice between the parties; in case of conflict, the commercial terms in those documents prevail.
+
+4. RESTRICTIONS
+Without the Licensor's prior written consent, the User may not:
+a) copy (except one backup copy), reproduce, distribute, rent, lend, sell or provide the Software or any part of it to third parties as a service;
+b) reverse engineer, decompile or disassemble the Software, except where expressly permitted by applicable law, including Turkish Law No. 5846 on Intellectual and Artistic Works;
+c) modify, adapt or translate the Software or create derivative works based on it;
+d) remove, alter or obscure any trademark, logo, copyright or other proprietary notices on the Software;
+e) disable or attempt to circumvent license checks, security measures or the signed update mechanism.
+
+5. INTELLECTUAL PROPERTY
+All intellectual and industrial property rights (including copyrights, trademarks and trade secrets) in the Software and all copies belong to the Licensor or its licensors. The "ProgNEXT" name and logos and the "PROGRESS" name and logo belong to the Licensor.
+
+6. THIRD-PARTY COMPONENTS
+The Software includes open source components distributed under their own licenses. Those license terms apply to the respective components, and this Agreement does not restrict any rights granted under them. Main components:
+- Go standard library and golang.org/x/crypto, golang.org/x/sys, golang.org/x/image — BSD 3-Clause License (The Go Authors)
+- github.com/coder/websocket — ISC License
+- github.com/jchv/go-webview2, github.com/jchv/go-winloader — MIT License
+- github.com/kardianos/service — zlib License
+- modernc.org/sqlite and modernc.org dependencies — BSD 3-Clause License
+- github.com/skip2/go-qrcode — MIT License
+- github.com/tc-hib/winres — 0BSD License
+The Microsoft Edge WebView2 runtime is subject to Microsoft Corporation's own license terms.
+
+7. USER RESPONSIBILITY AND LAWFUL USE
+7.1. The Software provides remote access, screen viewing, control, file transfer, audio transfer and session recording. The User agrees to use the Software only on computers it is authorized to access, with the knowledge and, where required, the explicit consent of the persons concerned.
+7.2. All legal obligations regarding processing of data of persons at the Remote Computer, and recording and storing of sessions, rest with the User.
+7.3. The User must keep passwords, permanent access credentials and server administrator accounts confidential and prevent unauthorized access. The Licensor is not liable for damages arising from such information reaching third parties through the User's fault.
+7.4. Using the Software for unlawful purposes, for unauthorized access to other people's computers, or in a way that infringes third-party rights is strictly prohibited.
+
+8. UPDATES
+The Licensor may publish updates for the Software, but has no obligation to provide updates, new versions or support unless agreed separately in writing. Updates are also subject to this Agreement.
+
+9. DISCLAIMER OF WARRANTY
+The Software is provided "AS IS" and "AS AVAILABLE". To the maximum extent permitted by applicable law, the Licensor gives no express or implied warranty that the Software will operate uninterrupted or error-free, be fit for a particular purpose or meet the User's needs. The rights of Users who are consumers under Turkish Consumer Protection Law No. 6502 are reserved.
+
+10. LIMITATION OF LIABILITY
+To the maximum extent permitted by applicable law, the Licensor is not liable for any damages arising from the use of or inability to use the Software, including loss of data, loss of profit, business interruption, loss of reputation, and indirect or incidental damages. In any case, the Licensor's total liability is limited to the license fees actually paid by the User to the Licensor for the Software in the twelve (12) months before the event giving rise to the damage. Liability for intent and gross negligence and liability that cannot be limited by law are reserved.
+
+11. TERM AND TERMINATION
+11.1. This Agreement takes effect when the User accepts it during installation and remains in force until terminated or until the separately agreed license term ends.
+11.2. If the User breaches any term of this Agreement, the license terminates automatically without notice from the Licensor.
+11.3. Upon termination, the User must immediately stop using the Software and delete all copies. Sections 5, 6, 9, 10 and 12 survive termination.
+
+12. GOVERNING LAW AND JURISDICTION
+This Agreement is governed by the laws of the Republic of Türkiye. The Courts and Enforcement Offices of İstanbul (Çağlayan) have jurisdiction over all disputes arising from or relating to this Agreement. Mandatory jurisdiction provisions of Law No. 6502 for consumer Users are reserved.
+
+13. EVIDENCE
+The parties agree that the Licensor's commercial books, records, computer and server logs and electronic correspondence constitute conclusive evidence under Article 193 of the Turkish Code of Civil Procedure No. 6100 in disputes arising from this Agreement.
+
+14. MISCELLANEOUS
+14.1. If any provision of this Agreement is held invalid, the remaining provisions remain in effect.
+14.2. The User may not assign its rights and obligations under this Agreement to third parties without the Licensor's written consent.
+14.3. Notices to the Licensor: info@progress.tr
+14.4. In case of discrepancy between the Turkish and English texts of this Agreement, the Turkish text prevails.
+
+By checking "I have read and accept the license agreement" during installation, you declare that you have read, understood and accepted all terms of this Agreement.
+
+© 2026 PROGRESS YAZILIM A.Ş. All rights reserved.

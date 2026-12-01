@@ -27,6 +27,10 @@ type Incoming struct {
 	ClientName string
 	ClientUser string
 	WTS        uint32 // istenen Windows oturumu (0 = etkin konsol)
+	// Ctl bağlantı panelinden oturumu yönetmek için (yalnızca bu süreçte çalışan oturumlar)
+	Ctl *Control `json:"-"`
+	// Event oturum olayını (ör. dosya aktarımı) sunucunun panel günlüğüne bildirir; nil olabilir.
+	Event func(kind, action, detail string) `json:"-"`
 }
 
 // Agent sunucuya kalıcı bağlı kalır ve gelen istekleri Handle'a iletir.
@@ -118,6 +122,13 @@ func (a *Agent) once(ctx context.Context) error {
 					defer cancel()
 					wsjson.Write(wctx, c, srvproto.Msg{Type: "session_result", Session: in.Session, OK: ok, Error: reason})
 				})
+			}
+			in.Event = func(kind, action, detail string) {
+				wmu.Lock()
+				defer wmu.Unlock()
+				wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				wsjson.Write(wctx, c, srvproto.Msg{Type: "event", Session: in.Session, Kind: kind, Action: action, Detail: detail})
 			}
 			a.Handle(ctx, in, report)
 		}()

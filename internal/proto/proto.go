@@ -43,6 +43,8 @@ const (
 	TInfo          byte = 40 // ajan -> istemci (ekranlar vb.)
 	TStatus        byte = 41 // ajan -> istemci: oturum durumu (giriş engeli vb.)
 	TPrivacy       byte = 42 // istemci -> ajan: gizlilik modu aç/kapat
+	TAudioCtl      byte = 43 // istemci -> ajan: uzak bilgisayarın sesini gönder / gönderme
+	TRecordNotice  byte = 44 // istemci -> ajan: oturumu kaydetmeye başladım / bıraktım (karşı taraf bilgilendirilir)
 	TTermOpen      byte = 60 // istemci -> ajan: terminal aç
 	TTermInput     byte = 61 // istemci -> ajan: terminale satır gönder
 	TTermClose     byte = 62 // istemci -> ajan: terminali kapat
@@ -54,6 +56,7 @@ const (
 	TVideo    byte = 100 // ajan -> istemci
 	TFileData byte = 101 // iki yönlü: xfer u32 | offset u64 | veri
 	TTermOut  byte = 102 // ajan -> istemci: terminal u32 | çıktı
+	TAudio    byte = 103 // ajan -> istemci: hız u32 | kanal u8 | 16 bit PCM
 )
 
 // IsJSON tip numarasının JSON gövdeli olup olmadığını söyler.
@@ -102,6 +105,7 @@ type Perms struct {
 	BlockInput bool `json:"block_input"`
 	Privacy    bool `json:"privacy"`
 	Terminal   bool `json:"terminal"`
+	Audio      bool `json:"audio"`
 }
 
 type Privacy struct {
@@ -151,6 +155,30 @@ type Status struct {
 	BlockInput bool   `json:"block_input"`
 	Privacy    bool   `json:"privacy"`
 	Error      string `json:"error,omitempty"`
+	// Karşı taraftaki kişinin bu oturum için kapattıkları (Quick Support / bağlantı paneli)
+	HostNoAudio  bool `json:"host_no_audio,omitempty"`
+	HostNoInput  bool `json:"host_no_input,omitempty"`
+	HostNoRecord bool `json:"host_no_record,omitempty"` // karşı taraf kayda izin vermiyor
+}
+
+type RecordNotice struct {
+	On bool `json:"on"`
+}
+
+type AudioCtl struct {
+	On bool `json:"on"`
+}
+
+// EncodeAudio ses parçası çerçevesi.
+func EncodeAudio(rate, channels int, pcm []int16) []byte {
+	out := make([]byte, 1+5+2*len(pcm))
+	out[0] = TAudio
+	binary.LittleEndian.PutUint32(out[1:], uint32(rate))
+	out[5] = byte(channels)
+	for i, v := range pcm {
+		binary.LittleEndian.PutUint16(out[6+2*i:], uint16(v))
+	}
+	return out
 }
 
 type Auth2FACode struct {

@@ -30,7 +30,7 @@ function connect() {
   ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/view\.html.*$/, "ws"));
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => {
-    if (typeof ev.data !== "string") { onVideo(ev.data); return; }
+    if (typeof ev.data !== "string") { if (new Uint8Array(ev.data, 0, 1)[0] === 103) playAudio(ev.data); else onVideo(ev.data); return; }
     const m = JSON.parse(ev.data);
     switch (m.t) {
       case "status": overlay(m.text); break;
@@ -43,6 +43,7 @@ function connect() {
         localPath = m.local_home ? m.local_home + "\\Desktop" : "";
         applyOptions(m.opt || {}, m.perms || { input: true, clipboard: true, files: true }, m.clip_on !== false);
         sendSettings();
+        if (perms.audio) send({ t: "audio", on: !muted });
         stage.focus();
         break;
       case "info":
@@ -56,7 +57,7 @@ function connect() {
         overlay(m.reason || "Bağlantı kapandı", false, true);
         $("#ovReconnect").classList.remove("hidden");
         $("#title").textContent = "Bağlantı yok";
-        setRec(false);
+        setRec(false); playT = 0;
         if (m.restarting) autoReconnect(); else stopAutoReconnect();
         break;
       case "need2fa":
@@ -71,10 +72,8 @@ function connect() {
       case "rstatus":
         setPrivacy(!!m.privacy);
         blocked = !!m.block_input;
-        $("#blockBtn").classList.toggle("on", blocked);
-        $("#blockBtn").dataset.tip = blocked ? "Kullanıcı girişi engelli" : "Kullanıcı girişini engelle";
-        $("#blockBtn").dataset.tipsub = "Uzak bilgisayardaki kişinin klavye ve faresini kilitler. Tıklayın: " + (blocked ? "kaldır" : "engelle");
-        refreshTip($("#blockBtn"));
+        setHost(!!m.host_no_audio, !!m.host_no_input);
+        setHostRec(!!m.host_no_record);
         if (m.error) onClipToast({ state: "error", text: m.error });
         break;
       case "filelist": onFileList(m); break;
@@ -95,7 +94,6 @@ function setScreens(list) {
   list.forEach((s, i) => sel.append(el("option", { value: i }, `Ekran ${i + 1}${s.primary ? " (birincil)" : ""} · ${s.w}×${s.h}`)));
   if (screenIdx >= list.length) screenIdx = 0;
   sel.value = screenIdx;
-  document.querySelector('[data-menu="screenSel"]').classList.toggle("hidden", list.length < 2);
 }
 function sendSettings() {
   // Kare hızı ana penceredeki Ayarlar'dan gelir (arka uç ekler); 0 = otomatik
@@ -144,7 +142,6 @@ function edgePan(e) {
 }
 stage.addEventListener("mousemove", edgePan);
 stage.addEventListener("mouseleave", () => { pan.x = pan.y = 0; });
-$("#cadBtn").addEventListener("click", () => { send({ t: "cad" }); stage.focus(); });
 let clipOn = true;
 
 // ---- Ayarlar'dan gelen varsayılanlar ve karşı tarafın izinleri ----
@@ -159,28 +156,19 @@ function applyOptions(o, p, clipStart) {
   if (o.quality && ![...q.options].some(x => +x.value === o.quality)) q.append(el("option", { value: o.quality }, "Özel (" + o.quality + ")"));
   if (o.quality) q.value = String(o.quality);
   $("#stats").classList.toggle("hidden", !o.show_stats);
-  $("#cadBtn").classList.toggle("hidden", viewOnly());
-  $("#clipBtn").classList.toggle("hidden", !p.clipboard);
+  $("#kbBtn").classList.toggle("hidden", viewOnly());
   $("#filesBtn").classList.toggle("hidden", !p.files);
   $("#recBtn").classList.toggle("hidden", p.record === false);
-  $("#blockBtn").classList.toggle("hidden", !p.block_input || viewOnly());
-  $("#restartBtn").classList.toggle("hidden", !p.restart);
   $("#termBtn").classList.toggle("hidden", !p.terminal || !!o.view_only);
-  $("#privBtn").classList.toggle("hidden", !p.privacy || viewOnly());
+  $("#muteBtn").classList.toggle("hidden", !p.audio);
   canvas.style.cursor = viewOnly() ? "default" : "";
   if (viewOnly()) $("#title").textContent += o.view_only ? "  ·  Görünüm modu" : "  ·  Karşı taraf kontrole izin vermiyor";
   clipOn = clipStart;
-  $("#clipBtn").classList.toggle("off", !clipOn);
-  $("#clipBtn").dataset.tip = "Pano eşitleme: " + (clipOn ? "açık" : "kapalı");
+  updateMute();
   layoutCanvas();
+  requestAnimationFrame(placeFtb);
 }
-$("#clipBtn").addEventListener("click", () => {
-  clipOn = !clipOn; send({ t: "clipsync", on: clipOn });
-  $("#clipBtn").classList.toggle("off", !clipOn);
-  $("#clipBtn").dataset.tip = "Pano eşitleme: " + (clipOn ? "açık" : "kapalı");
-  $("#clipBtn").dataset.tipsub = "Kopyalanan metin ve dosyalar (Ctrl+C / Ctrl+V) iki bilgisayar arasında paylaşılır. Tıklayın: " + (clipOn ? "kapat" : "aç");
-  refreshTip($("#clipBtn"));
-});
+function toggleClip() { clipOn = !clipOn; send({ t: "clipsync", on: clipOn }); }
 $("#closeBtn").addEventListener("click", () => { send({ t: "close" }); });
 $("#ovClose").addEventListener("click", () => window.close());
 
@@ -410,16 +398,30 @@ $("#toastClose").addEventListener("click", () => $("#toast").classList.add("hidd
 let recording = false, blocked = false, reconTimer = null, reconTries = 0;
 function setRec(on) {
   recording = !!on;
+  $("#recBtn").innerHTML = '<span class="recdot"></span>' + (recording ? "KAYIT" : "REC");
   $("#recBtn").classList.toggle("on", recording);
   $("#recBtn").dataset.tip = recording ? "Kaydediliyor" : "Oturumu kaydet";
   $("#recBtn").dataset.tipsub = "Uzak ekranı video (AVI) olarak kaydeder. Tıklayın: " + (recording ? "durdur" : "başlat");
   refreshTip($("#recBtn"));
 }
-$("#recBtn").addEventListener("click", () => send({ t: "record", on: !recording }));
-$("#blockBtn").addEventListener("click", () => send({ t: "blockinput", on: !blocked }));
-$("#restartBtn").addEventListener("click", () => {
-  if (confirm("Uzak bilgisayar şimdi yeniden başlatılsın mı?\n\nKaydedilmemiş işler kaybolabilir. Bilgisayar açıldığında kendiliğinden yeniden bağlanılır.")) send({ t: "restart" });
+$("#recBtn").addEventListener("click", () => {
+  if (hostNoRecord && !recording) { onClipToast({ state: "error", text: "Karşı taraf oturumun kaydedilmesine izin vermiyor." }); return; }
+  send({ t: "record", on: !recording });
 });
+var hostNoRecord = false;
+function setHostRec(no) {
+  if (no === hostNoRecord) return;
+  hostNoRecord = no;
+  const b = $("#recBtn");
+  b.classList.toggle("off", no);
+  b.dataset.tip = no ? "Kayıt izni yok" : "Oturumu kaydet";
+  b.dataset.tipsub = no ? "Karşı taraf oturumun kaydedilmesine izin vermiyor" : "Uzak ekranı video (AVI) olarak kaydeder. Karşı tarafın ekranında \"kaydediliyor\" uyarısı çıkar. Tıklayın: başlat";
+  refreshTip(b);
+  if (no) onClipToast({ state: "error", text: "Karşı taraf oturumun kaydedilmesine izin vermiyor." });
+}
+function askRestart() {
+  if (confirm("Uzak bilgisayar şimdi yeniden başlatılsın mı?\n\nKaydedilmemiş işler kaybolabilir. Bilgisayar açıldığında kendiliğinden yeniden bağlanılır.")) send({ t: "restart" });
+}
 $("#ov2fa").addEventListener("submit", (e) => {
   e.preventDefault();
   const c = $("#code2fa").value.replace(/\s/g, "");
@@ -449,14 +451,7 @@ function stopAutoReconnect() { if (reconTimer) clearInterval(reconTimer); reconT
 
 // ---- Gizlilik modu ----
 let privacyOn = false;
-function setPrivacy(on) {
-  privacyOn = on;
-  $("#privBtn").classList.toggle("on", on);
-  $("#privBtn").dataset.tip = on ? "Gizlilik modu açık" : "Gizlilik modu";
-  $("#privBtn").dataset.tipsub = "Uzak bilgisayarın ekranını karartır; siz görmeye devam edersiniz. Tıklayın: " + (on ? "kapat" : "aç");
-  refreshTip($("#privBtn"));
-}
-$("#privBtn").addEventListener("click", () => send({ t: "privacy", on: !privacyOn }));
+function setPrivacy(on) { privacyOn = on; }
 
 // ---- Terminal ----
 let termId = 0, termNext = 1, termHist = [], termHistPos = 0;
@@ -513,9 +508,156 @@ function setSessions(list) {
     if (x.current) curSession = x.id;
   }
   sel.value = String(curSession);
-  $("#sessBtn").classList.toggle("hidden", list.length < 2);
+  sessCount = list.length;
 }
 $("#sessSel").addEventListener("change", (e) => {
   const id = +e.target.value;
   if (id && id !== curSession) { overlay("Oturum değiştiriliyor…"); send({ t: "switch_session", id }); }
 });
+
+// ---- Yüzen araç çubuğu: menüler ----
+var sessCount = 0;
+const selItems = (id) => [...$("#" + id).options].map(o => ({ label: o.text, on: o.selected, click: () => { $("#" + id).value = o.value; $("#" + id).dispatchEvent(new Event("change")); } }));
+$("#actBtn").addEventListener("click", (e) => openMenu(e.currentTarget, "Eylemler", [
+  !viewOnly() && { label: "Ctrl+Alt+Del gönder", icon: "keyboard", click: () => { send({ t: "cad" }); stage.focus(); } },
+  perms.clipboard && { label: "Pano eşitleme", sub: "Metin ve dosyalar Ctrl+C / Ctrl+V ile paylaşılır", on: clipOn, click: toggleClip },
+  perms.block_input && !viewOnly() && { label: "Kullanıcı girişini engelle", sub: "Uzaktaki kişinin klavye ve faresi kilitlenir", on: blocked, click: () => send({ t: "blockinput", on: !blocked }) },
+  perms.privacy && !viewOnly() && { label: "Gizlilik modu", sub: "Uzak ekran karartılır, siz görmeye devam edersiniz", on: privacyOn, click: () => send({ t: "privacy", on: !privacyOn }) },
+  { label: "Ekranı yenile", icon: "refresh", click: () => send({ t: "refresh" }) },
+  sessCount > 1 && { head: "Windows oturumu" },
+  ...(sessCount > 1 ? selItems("sessSel") : []),
+  perms.restart && { sep: true },
+  perms.restart && { label: "Uzak bilgisayarı yeniden başlat", icon: "power", danger: true, click: askRestart },
+]));
+$("#dispBtn").addEventListener("click", (e) => openMenu(e.currentTarget, "", [
+  screens.length > 1 && { head: "Ekran" },
+  ...(screens.length > 1 ? selItems("screenSel") : []),
+  { head: "Görüntü kalitesi" }, ...selItems("qualSel"),
+  { head: "Ölçek" }, ...selItems("scaleSel"),
+  { sep: true },
+  { label: "Bağlantı bilgisini göster", sub: "Kare hızı ve bant genişliği", on: !$("#stats").classList.contains("hidden"), click: () => { $("#stats").classList.toggle("hidden"); placeFtb(); } },
+]));
+function combo(...codes) {
+  for (const c of codes) send({ t: "key", code: c, down: true });
+  for (const c of codes.slice().reverse()) send({ t: "key", code: c, down: false });
+  stage.focus();
+}
+$("#kbBtn").addEventListener("click", (e) => openMenu(e.currentTarget, "Tuş gönder", [
+  { label: "Ctrl + Alt + Del", sub: "Kilit / oturum açma ekranı", icon: "keyboard", click: () => { send({ t: "cad" }); stage.focus(); } },
+  { label: "Windows tuşu", sub: "Başlat menüsü", icon: "grid", click: () => combo("MetaLeft") },
+  { label: "Alt + Tab", sub: "Pencereler arasında geçiş", icon: "copy", click: () => combo("AltLeft", "Tab") },
+  { label: "Ctrl + Shift + Esc", sub: "Görev Yöneticisi", icon: "list", click: () => combo("ControlLeft", "ShiftLeft", "Escape") },
+  { label: "Windows + D", sub: "Masaüstünü göster", icon: "monitor", click: () => combo("MetaLeft", "KeyD") },
+  { label: "Windows + E", sub: "Dosya Gezgini", icon: "folder", click: () => combo("MetaLeft", "KeyE") },
+  { label: "Alt + F4", sub: "Etkin pencereyi kapat", icon: "x", click: () => combo("AltLeft", "F4") },
+  { label: "Print Screen", sub: "Ekran görüntüsü", icon: "image", click: () => combo("PrintScreen") },
+]));
+$("#recBtn").addEventListener("click", () => send({ t: "record", on: !recording }));
+
+// ---- Ses ----
+var muted = false, hostNoAudio = false, hostNoInput = false, actx = null, playT = 0;
+try { muted = localStorage.getItem("pn_mute") === "1"; } catch {}
+function updateMute() {
+  const b = $("#muteBtn"), silent = muted || hostNoAudio;
+  b.querySelector("use").setAttribute("href", silent ? "#i-volume-x" : "#i-volume");
+  b.classList.toggle("off", silent);
+  b.dataset.tip = hostNoAudio ? "Karşı taraf sesi kapattı" : muted ? "Ses kapalı" : "Ses açık";
+  b.dataset.tipsub = hostNoAudio ? "Uzaktaki kişi bilgisayarının sesini paylaşmayı durdurdu" : "Uzak bilgisayarda çalan ses buradan duyulur. Tıklayın: " + (muted ? "sesi aç" : "sessize al");
+  refreshTip(b);
+}
+$("#muteBtn").addEventListener("click", () => {
+  muted = !muted;
+  try { localStorage.setItem("pn_mute", muted ? "1" : "0"); } catch {}
+  send({ t: "audio", on: !muted });
+  if (!muted && actx) actx.resume();
+  playT = 0;
+  updateMute();
+});
+function playAudio(buf) {
+  if (muted) return;
+  const dv = new DataView(buf), rate = dv.getUint32(1, true), ch = dv.getUint8(5);
+  const n = ch ? Math.floor((buf.byteLength - 6) / 2 / ch) : 0;
+  if (!n || !rate) return;
+  if (!actx) { try { actx = new AudioContext({ latencyHint: "interactive" }); } catch { return; } }
+  if (actx.state === "suspended") actx.resume();
+  const ab = actx.createBuffer(ch, n, rate);
+  for (let c = 0; c < ch; c++) {
+    const d = ab.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = dv.getInt16(6 + (i * ch + c) * 2, true) / 32768;
+  }
+  const src = actx.createBufferSource();
+  src.buffer = ab; src.connect(actx.destination);
+  const now = actx.currentTime;
+  // küçük bir tampon (~80 ms) ile kesintisiz çal; gecikme birikirse sıfırla
+  if (playT < now + 0.02 || playT > now + 0.6) playT = now + 0.08;
+  src.start(playT); playT += ab.duration;
+}
+// Tarayıcı ses politikası: ilk tıklamada ses bağlamını etkinleştir
+addEventListener("pointerdown", () => { if (actx && actx.state === "suspended") actx.resume(); }, true);
+function setHost(noAudio, noInput) {
+  hostNoAudio = noAudio; updateMute();
+  if (noInput !== hostNoInput) onClipToast({ state: noInput ? "error" : "done", text: noInput ? "Karşı taraf uzaktan kontrolü durdurdu; yalnızca izleyebilirsiniz." : "Karşı taraf uzaktan kontrole yeniden izin verdi." });
+  hostNoInput = noInput;
+  const note = $("#hostNote");
+  note.textContent = noInput ? "Kontrol durduruldu" : "";
+  note.classList.toggle("hidden", !noInput);
+  placeFtb();
+}
+
+// ---- Tutamak: taşı, tam ekran, gizle / sabitle ----
+const ftb = $("#ftb");
+var pinned = true, ftbX = 0.5;
+try { pinned = localStorage.getItem("pn_pin") !== "0"; ftbX = +(localStorage.getItem("pn_ftbx") || 0.5); } catch {}
+function placeFtb() {
+  const half = ftb.offsetWidth / 2 / innerWidth;
+  ftbX = half >= 0.5 ? 0.5 : Math.min(1 - half, Math.max(half, ftbX || 0.5));
+  ftb.style.left = (ftbX * 100) + "%";
+}
+function setPinned(p) {
+  pinned = p;
+  try { localStorage.setItem("pn_pin", p ? "1" : "0"); } catch {}
+  const b = $("#pinBtn");
+  b.classList.toggle("on", p);
+  b.dataset.tip = p ? "Araç çubuğu sabit" : "Araç çubuğu kendiliğinden gizlenir";
+  b.dataset.tipsub = p ? "Tıklayın: fare uzaklaşınca kendiliğinden gizlensin" : "Fareyi üstteki tutamağa getirince açılır. Tıklayın: sabitle";
+  refreshTip(b);
+}
+function setCollapsed(c) {
+  ftb.classList.toggle("collapsed", c);
+  $("#hideBtn").querySelector("use").setAttribute("href", c ? "#i-chevron-down" : "#i-chevron-up");
+  $("#hideBtn").dataset.tip = c ? "Araç çubuğunu göster" : "Araç çubuğunu gizle";
+  refreshTip($("#hideBtn"));
+  requestAnimationFrame(placeFtb);
+}
+$("#pinBtn").addEventListener("click", () => setPinned(!pinned));
+$("#hideBtn").addEventListener("click", () => setCollapsed(!ftb.classList.contains("collapsed")));
+let autoHideTimer = null;
+ftb.addEventListener("mouseenter", () => { clearTimeout(autoHideTimer); if (!pinned) setCollapsed(false); });
+ftb.addEventListener("mouseleave", () => {
+  clearTimeout(autoHideTimer);
+  if (!pinned) autoHideTimer = setTimeout(() => { if (!document.querySelector(".pop")) setCollapsed(true); }, 1200);
+});
+$("#fsBtn").addEventListener("click", async () => {
+  let on;
+  try {
+    if (window.tamEkran) on = await window.tamEkran();
+    else { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); on = !!document.fullscreenElement; }
+  } catch { return; }
+  $("#fsBtn").querySelector("use").setAttribute("href", on ? "#i-minimize" : "#i-maximize");
+  $("#fsBtn").dataset.tip = on ? "Tam ekrandan çık" : "Tam ekran";
+  refreshTip($("#fsBtn"));
+  stage.focus();
+});
+$("#dragBtn").addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  const startX = e.clientX, start = ftbX;
+  const mv = (ev) => { ftbX = start + (ev.clientX - startX) / innerWidth; placeFtb(); };
+  const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); try { localStorage.setItem("pn_ftbx", String(ftbX)); } catch {} };
+  addEventListener("mousemove", mv); addEventListener("mouseup", up);
+});
+addEventListener("resize", placeFtb);
+setPinned(pinned);
+placeFtb();
+updateMute();
+// Sabit değilse açıldıktan kısa süre sonra gizle
+setTimeout(() => { if (!pinned && !ftb.matches(":hover")) setCollapsed(true); }, 2500);

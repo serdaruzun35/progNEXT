@@ -47,16 +47,17 @@ type Viewer struct {
 	// arayüz bağlanmadan önce gelen olaylar
 	early [][]byte
 
-	frames  atomic.Int64
-	clipOn  atomic.Bool
-	clipSeq atomic.Uint32
-	clip    clipState
-	opt     Options
-	parent  context.Context
-	code2fa chan string
-	recMu   sync.Mutex
-	rec     *rec.Recorder
-	perms   proto.Perms
+	frames       atomic.Int64
+	clipOn       atomic.Bool
+	clipSeq      atomic.Uint32
+	clip         clipState
+	opt          Options
+	parent       context.Context
+	code2fa      chan string
+	recMu        sync.Mutex
+	rec          *rec.Recorder
+	hostNoRecord bool // karşı taraf kayda izin vermiyor (recMu ile)
+	perms        proto.Perms
 
 	setMu        sync.Mutex
 	lastScreen   int
@@ -336,6 +337,8 @@ func (v *Viewer) readLoop() error {
 				hdr, _ := proto.DecodeVideoHeader(body)
 				v.sendJSON(proto.TFrameAck, proto.FrameAck{Seq: hdr.Seq})
 			}
+		case proto.TAudio:
+			v.toUIBinary(m) // arayüz Web Audio ile çalar
 		case proto.TFileData:
 			x, off, data, err := proto.DecodeFileData(body)
 			if err == nil {
@@ -398,7 +401,14 @@ func (v *Viewer) readLoop() error {
 		case proto.TStatus:
 			var st proto.Status
 			if json.Unmarshal(body, &st) == nil {
-				v.toUI(uiMsg{"t": "rstatus", "block_input": st.BlockInput, "privacy": st.Privacy, "error": st.Error})
+				v.recMu.Lock()
+				v.hostNoRecord = st.HostNoRecord
+				v.recMu.Unlock()
+				if st.HostNoRecord && v.recorder() != nil {
+					v.stopRecording()
+				}
+				v.toUI(uiMsg{"t": "rstatus", "block_input": st.BlockInput, "privacy": st.Privacy, "error": st.Error,
+					"host_no_audio": st.HostNoAudio, "host_no_input": st.HostNoInput, "host_no_record": st.HostNoRecord})
 			}
 		case proto.TTermOut:
 			if len(body) >= 4 {
@@ -553,6 +563,10 @@ func (v *Viewer) handleUI(c uiCmd) {
 	case "blockinput":
 		if v.perms.BlockInput && !v.opt.ViewOnly {
 			v.sendJSON(proto.TBlockInput, proto.BlockInput{On: c.On})
+		}
+	case "audio":
+		if v.perms.Audio {
+			v.sendJSON(proto.TAudioCtl, proto.AudioCtl{On: c.On})
 		}
 	case "privacy":
 		if v.perms.Privacy {

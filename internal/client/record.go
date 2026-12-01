@@ -34,6 +34,10 @@ func (v *Viewer) startRecording() {
 	if v.rec != nil {
 		return
 	}
+	if v.hostNoRecord {
+		v.toast("error", "Karşı taraf oturumun kaydedilmesine izin vermiyor.", 0, 0)
+		return
+	}
 	dir := OutgoingRecordDir(v.opt)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		v.toast("error", "Kayıt klasörü oluşturulamadı: "+err.Error(), 0, 0)
@@ -47,6 +51,8 @@ func (v *Viewer) startRecording() {
 	}, firstNonEmpty(v.peerName, v.TargetID))
 	v.rec = rec.Start(filepath.Join(dir, time.Now().Format("2006-01-02_15-04-05")+"_"+name+".avi"))
 	v.toUI(uiMsg{"t": "rec", "on": true})
+	// karşı taraf bilgilendirilir: ekranında "Oturum kaydediliyor" bandı çıkar
+	v.sendJSON(proto.TRecordNotice, proto.RecordNotice{On: true})
 	// ilk karenin tamamı gelsin
 	v.sendJSON(proto.TRefresh, struct{}{})
 }
@@ -59,6 +65,7 @@ func (v *Viewer) stopRecording() {
 	if r == nil {
 		return
 	}
+	v.sendJSON(proto.TRecordNotice, proto.RecordNotice{On: false})
 	v.toUI(uiMsg{"t": "rec", "on": false})
 	path, err := r.Stop()
 	if err != nil {
@@ -85,5 +92,28 @@ func recordTiles(r *rec.Recorder, body []byte) {
 		}
 		r.DrawJPEG(h.SW, h.SH, x, y, body[off:off+n])
 		off += n
+	}
+}
+
+// recordPruneLoop Ayarlar → Kaydediliyor → "Kayıtları … gün sonra sil" seçiliyse eski oturum
+// kayıtlarını (giden ve bu kullanıcının gelen kayıtları) açılışta ve günde bir siler.
+func (h *Home) recordPruneLoop() {
+	for {
+		h.Cfg.Reload()
+		if days := h.Cfg.Opt.RecordKeepDays; days > 0 {
+			cut := time.Now().AddDate(0, 0, -days)
+			for _, dir := range []string{OutgoingRecordDir(h.Cfg.Opt), incomingRecordDir(false)} {
+				ents, _ := os.ReadDir(dir)
+				for _, e := range ents {
+					if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".avi") {
+						continue
+					}
+					if fi, err := e.Info(); err == nil && fi.ModTime().Before(cut) {
+						os.Remove(filepath.Join(dir, e.Name()))
+					}
+				}
+			}
+		}
+		time.Sleep(24 * time.Hour)
 	}
 }

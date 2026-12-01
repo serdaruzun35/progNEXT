@@ -69,7 +69,19 @@
                   catch (e) { flash(e.message, true); }
                 }, svc === "çalışıyor" ? "danger" : ""))),
         card("Tema", radios("theme", o.theme || "", [{ v: "light", label: "Açık" }, { v: "dark", label: "Koyu" }, { v: "", label: "Sisteme Uy" }], v => setOpt("theme", v))),
-        card("Dil", h("label", { class: "srow dis" }, h("select", { class: "fullsel", disabled: "" }, h("option", {}, "Varsayılan (Türkçe)")), soonTag())),
+        card("Dil", h("label", { class: "srow" }, (() => {
+          const sel = h("select", { class: "fullsel", onchange: async (e) => {
+            S.prefs.opt.lang = e.target.value;
+            await saveClient({ opt: S.prefs.opt });
+            // sayfayı yeni dilde yeniden aç (Ayarlar açık kalsın)
+            const q = new URLSearchParams(location.search);
+            const sys = (navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en";
+            q.set("dil", e.target.value || sys);
+            location.href = location.pathname + "?" + q.toString() + "#ayarlar";
+          } }, h("option", { value: "" }, "Windows diline uy"), h("option", { value: "tr" }, "Türkçe"), h("option", { value: "en" }, "English"));
+          sel.value = o.lang || "";
+          return sel;
+        })())),
         card("Donanımsal Codec", check("Donanımsal codec aktif et", false, null, { soon: true })),
         card("Ses Giriş Aygıtı", h("label", { class: "srow dis" }, h("select", { class: "fullsel", disabled: "" }, h("option", {}, "Sistem Sesi")), soonTag())),
         card("Kaydediliyor",
@@ -82,7 +94,15 @@
                 const v = prompt("Giden oturum kayıtlarının klasörü (boş bırakılırsa Videolar\\ProgNEXT):", o.record_dir || P.record_out_dir);
                 if (v !== null) { setOpt("record_dir", v.trim()); setTimeout(load, 300); }
               }, "primary")))),
-          h("p", { class: "muted small-text" }, "Kayıtlar AVI (MJPEG) videodur; Filmler ve TV, Windows Media Player veya VLC ile açılır. Uzak ekrandaki kırmızı düğmeyle de kayıt başlatılabilir.")),
+          h("label", { class: "srow" }, h("span", { class: "grow" }, "Kayıtları otomatik sil:"), (() => {
+            const sel = h("select", { class: "fullsel", style: "width:auto", onchange: (e) => setOpt("record_keep_days", +e.target.value) },
+              h("option", { value: "0" }, "Silme"), h("option", { value: "30" }, "30 gün sonra"), h("option", { value: "90" }, "90 gün sonra"),
+              h("option", { value: "180" }, "180 gün sonra"), h("option", { value: "365" }, "1 yıl sonra"));
+            sel.value = String(o.record_keep_days || 0);
+            return sel;
+          })()),
+          h("p", { class: "muted small-text" }, "Kayıtlar AVI (MJPEG) videodur; Filmler ve TV, Windows Media Player veya VLC ile açılır. Uzak ekrandaki kırmızı düğmeyle de kayıt başlatılabilir."),
+          h("p", { class: "notice small-text" }, "KVKK: Kayıtlarda ekranda görünen kişisel veriler (müşteri bilgileri, yazışmalar vb.) bulunabilir. Kaydı yalnızca gerekli olduğunda alın, karşı tarafı bilgilendirin ve kayıtları gereğinden uzun saklamayın. Kayıt sürerken karşı tarafın ekranında kırmızı \"Oturum kaydediliyor\" uyarısı görünür; karşı taraf kayda izin vermeyebilir.")),
         card("Diğer",
           check("Çoklu sekmeleri kapatmadan önce onayla", false, null, { soon: true }),
           check("Uyarlanabilir Bit Hızı (kare hızını bağlantı hızına göre ayarla)", P.fps === 0, v => { P.fps = v ? 0 : 15; saveClient({ fps: P.fps }); render(); }),
@@ -125,7 +145,7 @@
           check("Uzak yazıcıyı etkinleştir", false, null, { soon: true }),
           perm("Kopyalanan geçici veriye izin ver", "no_clipboard"),
           perm("Dosya Transferine izin ver", "no_files"),
-          check("Sesi Aktif Et", false, null, { soon: true }),
+          perm("Sesi Aktif Et", "no_audio"),
           check("Kamerayı etkinleştir", false, null, { soon: true }),
           perm("Terminali etkinleştir", "no_terminal"),
           check("TCP Tüneline izin ver", false, null, { soon: true }),
@@ -257,13 +277,18 @@
       const P = S.prefs;
       return [card("Hakkında",
         h("div", { class: "row about" }, h("img", { src: "logo.svg", width: 56, height: 56 }),
-          h("div", {}, h("div", { class: "brand" }, h("span", {}, "Prog", h("span", { class: "next" }, "NEXT"))), h("div", { class: "muted" }, "Sürüm " + P.version))),
+          h("div", { class: "grow" }, h("div", { class: "brand" }, h("span", {}, "Prog", h("span", { class: "next" }, "NEXT"))), h("div", { class: "muted" }, "Sürüm " + P.version)),
+          h("img", { src: "progress-logo.png", alt: "Progress", class: "about-corp" })),
         h("table", { class: "kv" },
           h("tr", {}, h("td", {}, "Bu bilgisayarın ID'si"), h("td", { class: "mono" }, P.id || "—")),
           h("tr", {}, h("td", {}, "Sunucu"), h("td", { class: "mono" }, P.server || "—")),
           h("tr", {}, h("td", {}, "Gözetimsiz servis"), h("td", {}, P.service))),
         h("p", { class: "muted small-text" }, "Kendi sunucunuzda çalışan, uçtan uca şifreli uzak masaüstü."),
-        h("div", { class: "row" }, button("Güncellemeleri denetle", () => { $("#updCheck").click(); flash("Denetleniyor…"); })))];
+        h("div", { class: "row" }, button("Güncellemeleri denetle", () => { $("#updCheck").click(); flash("Denetleniyor…"); }),
+          button("Lisans sözleşmesi", () => window.showLicense(false), "ghost"),
+          button("Kişisel veriler (KVKK)", () => window.showPrivacy(), "ghost")),
+        h("p", { class: "muted small-text about-copy" }, "Geliştiren", ": PROGRESS YAZILIM A.Ş. · İzmir · ", h("a", { href: "mailto:info@progress.tr", class: "plink" }, "info@progress.tr"), h("br"),
+          "© 2026 PROGRESS YAZILIM A.Ş. ", "Tüm hakları saklıdır."))];
     },
   };
 
@@ -368,6 +393,7 @@
     S.polDirty = false; page.classList.add("hidden"); refresh();
   }
   window.openSettingsPage = show;
+  if (location.hash === "#ayarlar") setTimeout(() => show("genel"), 0);
   page.querySelectorAll(".snav button[data-sec]").forEach(b => b.addEventListener("click", () => {
     S.sec = b.dataset.sec; content.scrollTop = 0; render();
   }));

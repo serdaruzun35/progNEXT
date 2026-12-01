@@ -61,6 +61,7 @@ func InProcessHandler(cfg *Config, lock *Lockout, tempCreds func() []Cred, confi
 	return func(ctx context.Context, in Incoming, report func(bool, string)) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
+		in.Ctl = NewControl(cancel)
 		if lock.Locked() {
 			report(false, "çok fazla hatalı deneme, geçici kilit")
 			return
@@ -144,8 +145,30 @@ func ServiceHandler(lock *Lockout) func(context.Context, Incoming, func(bool, st
 		defer windows.CloseHandle(pi.Process)
 
 		reported := false
+		evFile := result + ".olay"
+		defer os.Remove(evFile)
+		var evOff int64
+		forward := func() { // yardımcının yazdığı olay satırlarını (tür \t eylem \t ayrıntı) sunucuya ilet
+			b, err := os.ReadFile(evFile)
+			if err != nil || int64(len(b)) <= evOff {
+				return
+			}
+			chunk := b[evOff:]
+			last := strings.LastIndexByte(string(chunk), '\n')
+			if last < 0 {
+				return
+			}
+			evOff += int64(last + 1)
+			for _, line := range strings.Split(string(chunk[:last]), "\n") {
+				if f := strings.SplitN(line, "\t", 3); len(f) == 3 && in.Event != nil {
+					in.Event(f[0], f[1], f[2])
+				}
+			}
+		}
+		defer forward()
 		for {
 			ev, _ := windows.WaitForSingleObject(pi.Process, 200)
+			forward()
 			if !reported {
 				if b, err := os.ReadFile(result); err == nil && len(b) > 0 {
 					reported = true
@@ -208,7 +231,8 @@ func RunHelper(session, token, resultFile, clientName, clientIP string) error {
 		Policy:     cfg.Policy,
 		TOTPSecret: map[bool]string{true: cfg.TOTPSecret}[cfg.Policy.TwoFA],
 		Service:    true,
-		In:         Incoming{Session: session, ClientName: clientName, ClientIP: clientIP},
+		In: Incoming{Session: session, ClientName: clientName, ClientIP: clientIP,
+			Event: func(kind, action, detail string) { appendEvent(resultFile+".olay", kind, action, detail) }},
 		OnAuth: func(ok bool, reason string) {
 			if ok {
 				writeResult("ok")
@@ -217,4 +241,19 @@ func RunHelper(session, token, resultFile, clientName, clientIP string) error {
 			}
 		},
 	})
+}
+
+var evFileMu sync.Mutex
+
+// appendEvent yardımcı süreçte olayı servisin okuyacağı dosyaya ekler.
+func appendEvent(path, kind, action, detail string) {
+	clean := func(s string) string { return strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s) }
+	evFileMu.Lock()
+	defer evFileMu.Unlock()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.WriteString(clean(kind) + "\t" + clean(action) + "\t" + clean(detail) + "\n")
 }

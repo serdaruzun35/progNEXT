@@ -70,6 +70,9 @@ func OpenDB(path string) (*DB, error) {
 	if _, err := d.Exec(schema); err != nil {
 		return nil, err
 	}
+	if _, err := d.Exec(eventsSchema); err != nil {
+		return nil, err
+	}
 	return &DB{d}, nil
 }
 

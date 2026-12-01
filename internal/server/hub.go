@@ -33,6 +33,8 @@ type pending struct {
 	target string
 	logID  int64
 	agent  chan *websocket.Conn
+	// panel günlükleri için bağlanan taraf
+	ip, client, user string
 }
 
 type Server struct {
@@ -49,7 +51,7 @@ type Server struct {
 }
 
 func New(db *DB, fp, version string) *Server {
-	return &Server{
+	s := &Server{
 		DB:          db,
 		Fingerprint: fp,
 		Version:     version,
@@ -57,6 +59,8 @@ func New(db *DB, fp, version string) *Server {
 		sessions:    map[string]*pending{},
 		limiter:     newLimiter(),
 	}
+	go s.retentionLoop()
+	return s
 }
 
 func (s *Server) IsOnline(id string) bool {
@@ -216,7 +220,17 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 					s.DB.LogStatus(p.logID, "bağlandı", "")
 				} else {
 					s.DB.LogStatus(p.logID, "reddedildi", trim(m.Error, 200))
+					if a := alarmFor(m.Error); a != "" {
+						s.DB.AddEvent("alarm", dev.ID, peerName(p), p.ip, a, m.Error)
+					}
 				}
+			}
+		case "event":
+			s.mu.Lock()
+			p := s.sessions[m.Session]
+			s.mu.Unlock()
+			if p != nil && p.target == dev.ID && (m.Kind == "file") {
+				s.DB.AddEvent(m.Kind, dev.ID, peerName(p), p.ip, trim(m.Action, 128), trim(m.Detail, 1000))
 			}
 		}
 	}
@@ -250,6 +264,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if dev.Blocked {
+		s.DB.AddEvent("alarm", dev.ID, trim(r.Header.Get("X-Client-Name"), 64), ip, "Engelli cihaza bağlanma denemesi", "")
 		httpErr(w, http.StatusForbidden, "cihaz engelli")
 		return
 	}
@@ -279,6 +294,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		token:  hex.EncodeToString(e2e.RandomBytes(16)),
 		target: dev.ID,
 		agent:  make(chan *websocket.Conn, 1),
+		ip:     ip, client: clientName, user: username,
 	}
 	p.logID = s.DB.LogStart(dev.ID, ip, clientName, username)
 	s.mu.Lock()
@@ -467,4 +483,31 @@ func wtsParam(r *http.Request) uint32 {
 		return 0
 	}
 	return uint32(n)
+}
+
+// alarmFor reddedilen bağlantının güvenlik uyarısı olup olmadığını söyler.
+func alarmFor(reason string) string {
+	r := strings.ToLower(reason)
+	switch {
+	case strings.Contains(r, "parola hatalı"):
+		return "Hatalı cihaz parolası"
+	case strings.Contains(r, "2fa"):
+		return "Hatalı iki faktörlü doğrulama kodu"
+	case strings.Contains(r, "ip izinli değil"):
+		return "İzinsiz IP adresinden bağlantı"
+	case strings.Contains(r, "geçici kilit"):
+		return "Çok fazla hatalı deneme (kilit)"
+	}
+	return ""
+}
+
+func peerName(p *pending) string {
+	n := p.client
+	if p.user != "" {
+		if n != "" {
+			n += " / "
+		}
+		n += p.user
+	}
+	return n
 }

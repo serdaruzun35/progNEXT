@@ -45,9 +45,18 @@ Kurulum kullanıcı başınadır, yönetici izni istemez: `%LOCALAPPDATA%\Progra
 kısayolu, "Uygulamalar ve özellikler" kaydı. Kurulu kopya tek tıkla güncellenir; kaldırma Ayarlar'dan veya Windows'un
 Uygulamalar listesinden yapılır (ayarları koruma/silme sorulur). Komut satırı (toplu dağıtım için):
 ```
-ProgNEXT.exe kur [--sessiz] [--masaustu=false]
+ProgNEXT.exe kur --lisans-kabul [--sessiz] [--masaustu=false]
 ProgNEXT.exe kaldir [--sessiz] [--verisil]
 ```
+**Lisans sözleşmesi:** Kurulumda (pencereden kurulum, gözetimsiz servis kurulumu, sunucu `.bat` kurulumu) Son Kullanıcı
+Lisans Sözleşmesi gösterilir ve onay istenir; onay olmadan kurulmaz. Komut satırından kurarken `--lisans-kabul` zorunludur.
+Metinler: `internal/lisans/LISANS-TR.txt` (esas) ve `LISANS-EN.txt`. Onay zamanı istemci ayar dosyasına
+(`license_accepted`) ve sunucuda `%ProgramData%\ProgNEXT\Sunucu\lisans-onay.txt` dosyasına yazılır.
+
+**Dil:** Arayüz Türkçe ve İngilizcedir. İstemcide Ayarlar → Genel → Dil (varsayılan: Windows dili); Web Console'da sol alttaki TR/EN.
+
+**ProgNEXT Quick Support** (`ProgNEXT-QuickSupport.exe`): kurulumsuz, yalnızca ID ve tek seferlik parola gösterir. Destek
+sürerken pencerede bağlantı paneli çıkar: sesi paylaşmayı ve uzaktan kontrolü durdurma, bağlantıyı kesme. Önceki bağlantılar listelenir.
 **Sıfır ayar:** Depo kökünde `varsayilan-sunucu.json` (örnek: `varsayilan-sunucu.ornek.json`) varsa derleme sunucu adresini ve
 parmak izini `ProgNEXT.exe`'ye gömer; kullanıcılar hiçbir ayar yapmadan bağlanır (Ayarlar'dan yine değiştirilebilir).
 

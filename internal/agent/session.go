@@ -142,14 +142,14 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 	report(true, "")
 	log.Printf("oturum başladı: %s (%s) %s", o.In.ClientName, o.In.ClientUser, o.In.ClientIP)
 
-	s := &session{ch: ch, ctx: ctx, cancel: cancel, service: o.Service, pol: o.Policy, input: make(chan func(), 256), spare: make(chan []byte, 2)}
+	s := &session{ch: ch, ctx: ctx, cancel: cancel, service: o.Service, pol: o.Policy, ctl: o.In.Ctl, ev: o.In.Event, in: o.In, input: make(chan func(), 256), spare: make(chan []byte, 2)}
 	s.lastInput.Store(time.Now().UnixNano())
 	s.quality.Store(70)
 	s.fps = newFPSCtl()
 	mons := win.Monitors()
 	perms := &proto.Perms{Input: !o.Policy.NoInput, Clipboard: !o.Policy.NoClipboard, Files: !o.Policy.NoFiles,
 		Restart: !o.Policy.NoRestart, Record: !o.Policy.NoRecord, BlockInput: !o.Policy.NoBlock && !o.Policy.NoInput,
-		Privacy: !o.Policy.NoPrivacy, Terminal: !o.Policy.NoTerminal}
+		Privacy: !o.Policy.NoPrivacy, Terminal: !o.Policy.NoTerminal, Audio: !o.Policy.NoAudio}
 	if o.Policy.RecordIncoming {
 		if p, err := incomingRecordPath(o.Service, o.In.ClientName); err == nil {
 			s.rec = rec.Start(p)
@@ -177,7 +177,14 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 			s.sendJSON(proto.TSessions, proto.Sessions{List: list})
 		}
 	}
+	s.bannerOff = os.Getenv("PROGNEXT_NO_BANNER") != ""
+	s.bannerUpdate()
+	defer s.banner.Hide()
 	go s.desktopLoop()
+	if s.ctl != nil {
+		go s.controlLoop()
+	}
+	defer s.audioStop()
 	if !o.Policy.NoClipboard {
 		go s.clipboardLoop()
 	}
@@ -205,17 +212,27 @@ func toScreens(ms []win.Monitor) []proto.Screen {
 }
 
 type session struct {
-	ch        *e2e.Channel
-	ctx       context.Context
-	cancel    context.CancelFunc
-	service   bool
-	pol       Policy
-	rec       *rec.Recorder // gelen oturum kaydı (Ayarlar → Genel → Kaydediliyor)
-	recLast   time.Time
-	blocked   bool // yalnızca masaüstü iş parçacığı
-	privacy   win.Privacy
-	terms     terminals
-	lastInput atomic.Int64 // son fare/klavye olayı (UnixNano)
+	ch            *e2e.Channel
+	ctx           context.Context
+	cancel        context.CancelFunc
+	service       bool
+	pol           Policy
+	rec           *rec.Recorder // gelen oturum kaydı (Ayarlar → Genel → Kaydediliyor)
+	recLast       time.Time
+	blocked       bool // yalnızca masaüstü iş parçacığı
+	privacy       win.Privacy
+	terms         terminals
+	in            Incoming
+	banner        win.Banner
+	bannerOff     bool                              // sınamalarda bant gösterilmez
+	remoteRec     atomic.Bool                       // destek veren oturumu kaydediyor
+	ev            func(kind, action, detail string) // panel günlüğüne bildirim (nil olabilir)
+	putMu         sync.Mutex
+	puts          map[uint32]string // gelen dosya aktarımlarının hedef yolu
+	ctl           *Control          // bağlantı panelinden yönetim (nil olabilir)
+	audio         audioState
+	inflightAudio atomic.Int32
+	lastInput     atomic.Int64 // son fare/klavye olayı (UnixNano)
 
 	input    chan func() // masaüstü iş parçacığında çalıştırılacak işler
 	inflight atomic.Int32
@@ -392,6 +409,13 @@ func (s *session) readLoop() error {
 				res := proto.FileResult{Xfer: p.Xfer, OK: err == nil, Offset: off}
 				if err != nil {
 					res.Error = err.Error()
+				} else {
+					s.putMu.Lock()
+					if s.puts == nil {
+						s.puts = map[uint32]string{}
+					}
+					s.puts[p.Xfer] = p.Path
+					s.putMu.Unlock()
 				}
 				s.sendJSON(proto.TFileResult, res)
 			}
@@ -401,6 +425,13 @@ func (s *session) readLoop() error {
 				res := proto.FileResult{Xfer: e.Xfer, OK: true}
 				if err := s.recv.End(e); err != nil {
 					res.OK, res.Error = false, err.Error()
+				}
+				s.putMu.Lock()
+				path := s.puts[e.Xfer]
+				delete(s.puts, e.Xfer)
+				s.putMu.Unlock()
+				if res.OK && path != "" {
+					s.event("file", "Dosya bu bilgisayara gönderildi", fmt.Sprintf("%s (%s)", path, fmtBytes(e.Size)))
 				}
 				s.sendJSON(proto.TFileResult, res)
 			}
@@ -418,7 +449,7 @@ func (s *session) readLoop() error {
 			var b proto.BlockInput
 			if json.Unmarshal(body, &b) == nil {
 				s.do(func() {
-					st := proto.Status{BlockInput: s.blocked}
+					st := s.statusMsg("")
 					if err := win.BlockInput(b.On); err != nil {
 						st.Error = "kullanıcı girişi engellenemedi: " + err.Error()
 					} else {
@@ -431,7 +462,7 @@ func (s *session) readLoop() error {
 		case proto.TPrivacy:
 			var pv proto.Privacy
 			if json.Unmarshal(body, &pv) == nil {
-				st := proto.Status{}
+				st := s.statusMsg("")
 				if pv.On {
 					if err := s.privacy.Show(); err != nil {
 						st.Error = "gizlilik modu açılamadı: " + err.Error()
@@ -441,6 +472,23 @@ func (s *session) readLoop() error {
 				}
 				st.Privacy = s.privacy.Active()
 				s.sendJSON(proto.TStatus, st)
+			}
+		case proto.TAudioCtl:
+			var a proto.AudioCtl
+			if json.Unmarshal(body, &a) == nil {
+				s.audio.mu.Lock()
+				s.audio.want = a.On
+				s.audio.mu.Unlock()
+				s.audioUpdate()
+			}
+		case proto.TRecordNotice:
+			var rn proto.RecordNotice
+			if json.Unmarshal(body, &rn) == nil {
+				if rn.On && (s.pol.NoRecord || (s.ctl != nil && s.ctl.NoRecord.Load())) {
+					s.sendJSON(proto.TStatus, s.statusMsg("karşı taraf oturumun kaydedilmesine izin vermiyor"))
+				} else {
+					s.setRemoteRec(rn.On)
+				}
 			}
 		case proto.TTermOpen:
 			var o proto.TermOpen
@@ -484,7 +532,7 @@ func (s *session) denied(t byte, body []byte) bool {
 	var msg string
 	switch t {
 	case proto.TMouse, proto.TKey, proto.TCtrlAltDel:
-		return p.NoInput // sessizce yok say
+		return p.NoInput || (s.ctl != nil && s.ctl.NoInput.Load()) // sessizce yok say
 	case proto.TBlockInput:
 		if p.NoBlock || p.NoInput {
 			s.sendJSON(proto.TStatus, proto.Status{Error: "karşı taraf kullanıcı girişini engellemeye izin vermiyor"})
@@ -588,6 +636,9 @@ func (s *session) startDownload(g proto.FileGet) {
 		}()
 		end := filexfer.SendFile(ctx, g.Xfer, g.Path, g.Offset, s.send, nil)
 		s.sendJSON(proto.TFileEnd, end)
+		if end.Error == "" {
+			s.event("file", "Dosya bu bilgisayardan alındı", fmt.Sprintf("%s (%s)", g.Path, fmtBytes(end.Size)))
+		}
 	}()
 }
 

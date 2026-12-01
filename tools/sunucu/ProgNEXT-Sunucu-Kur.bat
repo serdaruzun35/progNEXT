@@ -37,6 +37,25 @@ if not exist "%KAYNAK%" (
     goto :son_hata
 )
 
+rem --- Lisans sözleşmesi: okunur ve onaylanmadan kurulmaz ---
+set "LISANS=%~dp0LISANS.txt"
+if not exist "%LISANS%" (
+    echo [HATA] Lisans sözleşmesi ^(LISANS.txt^) bu klasörde bulunamadı.
+    goto :son_hata
+)
+echo Lisans sözleşmesi Not Defteri'nde açılıyor. Okuyup Not Defteri'ni kapatın.
+notepad "%LISANS%"
+echo.
+choice /C EH /N /M "ProgNEXT Son Kullanıcı Lisans Sözleşmesi'ni okudum ve kabul ediyorum (E = Evet, H = Hayır): "
+if errorlevel 2 (
+    echo.
+    echo Lisans sözleşmesi kabul edilmedi; kurulum yapılmadı.
+    goto :son_hata
+)
+if not exist "%ProgramData%\ProgNEXT\Sunucu" mkdir "%ProgramData%\ProgNEXT\Sunucu"
+>>"%ProgramData%\ProgNEXT\Sunucu\lisans-onay.txt" echo %DATE% %TIME% - %USERDOMAIN%\%USERNAME% - %COMPUTERNAME% - ProgNEXT EULA kabul edildi
+echo.
+
 rem --- Mevcut servis var mı, hangi exe'yi kullanıyor? ---
 set "ESKI_EXE="
 for /f "tokens=1,*" %%A in ('sc qc %SVC% 2^>nul ^| findstr /c:"BINARY_PATH_NAME"') do set "ESKI_EXE=%%B"

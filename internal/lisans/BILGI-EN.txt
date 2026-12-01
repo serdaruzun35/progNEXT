@@ -1,0 +1,17 @@
+YOUR PERSONAL DATA DURING A REMOTE SESSION
+
+When someone connects to this computer with ProgNEXT, the following data is processed:
+
+• Screen and control: The connected person sees your screen and, as long as you allow it, can use your keyboard and mouse. The screen image is sent end-to-end encrypted only to the connected person; it is not stored on the server.
+• Sound: Sound playing on your computer is sent to the connected person (unless you turn sharing off).
+• Connection records: The connected person's computer name and IP address, this computer's ID and the start / end time of the session are recorded on the supporting organization's server and on this computer (connection history).
+• Files: Names and sizes of transferred files are recorded; file contents are not stored on the server.
+• Session recording: The connected person may record the session as video. While recording, a red "Session is being recorded" banner appears at the top of your screen. You can refuse recording from the Quick Support window or the connection panel.
+
+Your rights and control:
+• While connected, a banner at the top of your screen shows who is connected.
+• You can end the session at any time with "Disconnect" or by closing the window.
+• You can stop sound sharing, remote control and recording from the panel.
+• If your screen shows other people's personal data or passwords, close them before the session.
+
+The data controller is the organization supporting you / making this connection. For processing of your data, retention periods and your rights under Turkish Personal Data Protection Law No. 6698, Article 11 (access, rectification, erasure etc.), contact that organization.
