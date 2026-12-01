@@ -84,7 +84,10 @@ func (m *Mouse) Apply(vx, vy, buttons, wheelY, wheelX int) {
 	ay := int32(((vy - sy) * 65535) / (sh - 1))
 	ins := []input{mouseIn(ax, ay, 0, mouseMove|mouseAbsolute|mouseVirtualDsk)}
 	changed := buttons ^ m.buttons
-	type bt struct{ bit int; down, up uint32 }
+	type bt struct {
+		bit      int
+		down, up uint32
+	}
 	for _, b := range []bt{{1, mouseLeftDown, mouseLeftUp}, {2, mouseRightDown, mouseRightUp}, {4, mouseMiddleDown, mouseMiddleUp}} {
 		if changed&b.bit != 0 {
 			f := b.up

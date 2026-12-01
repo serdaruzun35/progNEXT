@@ -84,7 +84,7 @@ func (a *Agent) Run(ctx context.Context) {
 }
 
 func (a *Agent) once(ctx context.Context) error {
-	srv := netx.Server{Addr: a.Cfg.Server, Pin: a.Cfg.Pin}
+	srv := netx.Server{Addr: a.Cfg.Server, Pin: a.Cfg.Pin, Proxy: a.Cfg.Proxy}
 	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	conn, err := srv.Dial(dctx, srvproto.PathDevice, nil, nil)
 	cancel()
@@ -161,7 +161,7 @@ func (a *Agent) once(ctx context.Context) error {
 
 // DialRelay gelen istek için röle bağlantısını açar.
 func DialRelay(ctx context.Context, cfg *Config, session, token string) (*netx.Conn, error) {
-	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin}
+	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin, Proxy: cfg.Proxy}
 	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	return srv.Dial(dctx, srvproto.PathRelay, url.Values{"session": {session}, "token": {token}}, nil)

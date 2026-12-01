@@ -47,10 +47,10 @@ var (
 	pDeleteDC           = gdi32.NewProc("DeleteDC")
 	pBitBlt             = gdi32.NewProc("BitBlt")
 
-	pGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
-	pGlobalLock   = kernel32.NewProc("GlobalLock")
-	pGlobalUnlock = kernel32.NewProc("GlobalUnlock")
-	pGlobalFree   = kernel32.NewProc("GlobalFree")
+	pGlobalAlloc                  = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock                   = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock                 = kernel32.NewProc("GlobalUnlock")
+	pGlobalFree                   = kernel32.NewProc("GlobalFree")
 	pWTSGetActiveConsoleSessionId = kernel32.NewProc("WTSGetActiveConsoleSessionId")
 	pProcessIdToSessionId         = kernel32.NewProc("ProcessIdToSessionId")
 
@@ -75,11 +75,11 @@ func SetDPIAware() {
 type rect struct{ Left, Top, Right, Bottom int32 }
 
 type monitorInfoEx struct {
-	CbSize    uint32
-	Monitor   rect
-	Work      rect
-	Flags     uint32
-	Device    [32]uint16
+	CbSize  uint32
+	Monitor rect
+	Work    rect
+	Flags   uint32
+	Device  [32]uint16
 }
 
 // Monitor bir ekranın sanal masaüstündeki konumu.
@@ -185,10 +185,10 @@ func InputDesktopName() string {
 // ---- İmleç ----
 
 type cursorInfo struct {
-	CbSize  uint32
-	Flags   uint32
-	Cursor  uintptr
-	X, Y    int32
+	CbSize uint32
+	Flags  uint32
+	Cursor uintptr
+	X, Y   int32
 }
 
 // CursorPos imlecin sanal masaüstü koordinatı; görünmüyorsa ok=false.
@@ -244,4 +244,28 @@ func MessageBox(title, text string, yesNo bool, warn bool) bool {
 	}
 	r, _, _ := pMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|0x10000 /*MB_SETFOREGROUND*/)
 	return r == 6 || (!yesNo && r == 1) // IDYES / IDOK
+}
+
+var (
+	pSetThreadExecutionState = kernel32.NewProc("SetThreadExecutionState")
+	pLockWorkStation         = user32.NewProc("LockWorkStation")
+)
+
+// KeepAwake çağıran iş parçacığı için ekranın ve sistemin uykuya geçmesini engeller (on=false: bırakır).
+// İş parçacığı runtime.LockOSThread ile kilitli olmalı.
+func KeepAwake(on bool) {
+	const esContinuous, esSystem, esDisplay = 0x80000000, 0x00000001, 0x00000002
+	if on {
+		pSetThreadExecutionState.Call(esContinuous | esSystem | esDisplay)
+	} else {
+		pSetThreadExecutionState.Call(esContinuous)
+	}
+}
+
+// LockWorkStation oturumu kilitler (Win+L ile aynı).
+func LockWorkStation() error {
+	if r, _, err := pLockWorkStation.Call(); r == 0 {
+		return err
+	}
+	return nil
 }

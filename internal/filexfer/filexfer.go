@@ -158,6 +158,9 @@ func (r *Receiver) Begin(xfer uint32, path string, size, offset int64, progress 
 	if path == "" || !filepath.IsAbs(path) {
 		return 0, errors.New("geçersiz yol")
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return 0, err
+	}
 	part := path + PartSuffix
 	var f *os.File
 	var err error
@@ -266,4 +269,52 @@ func (r *Receiver) CloseAll() {
 		rf.f.Close()
 		delete(r.files, k)
 	}
+}
+
+// MaxClipItems panodan aktarılacak en fazla öğe sayısı.
+const MaxClipItems = 20000
+
+// WalkClip panoya kopyalanmış yolları (dosya ve klasör) düz bir listeye açar.
+func WalkClip(paths []string) (roots []string, files []proto.ClipFile, total int64, truncated bool) {
+	for _, root := range paths {
+		st, err := os.Stat(root)
+		if err != nil {
+			continue
+		}
+		base := filepath.Base(root)
+		roots = append(roots, base)
+		if !st.IsDir() {
+			files = append(files, proto.ClipFile{Rel: base, Path: root, Size: st.Size()})
+			total += st.Size()
+			continue
+		}
+		files = append(files, proto.ClipFile{Rel: base, Path: root, Dir: true})
+		filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+			if err != nil || p == root {
+				return nil
+			}
+			if len(files) >= MaxClipItems {
+				truncated = true
+				return filepath.SkipAll
+			}
+			rel, _ := filepath.Rel(filepath.Dir(root), p)
+			if info.IsDir() {
+				files = append(files, proto.ClipFile{Rel: rel, Path: p, Dir: true})
+			} else if info.Mode().IsRegular() {
+				files = append(files, proto.ClipFile{Rel: rel, Path: p, Size: info.Size()})
+				total += info.Size()
+			}
+			return nil
+		})
+	}
+	return
+}
+
+// SafeRel göreli yolun hedef klasörün dışına çıkmadığını denetler.
+func SafeRel(rel string) bool {
+	if rel == "" || filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return false
+	}
+	c := filepath.Clean(rel)
+	return c != ".." && !strings.HasPrefix(c, ".."+string(filepath.Separator))
 }

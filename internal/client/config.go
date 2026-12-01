@@ -24,12 +24,45 @@ type Config struct {
 	Token      string            `json:"token,omitempty"`
 	Username   string            `json:"username,omitempty"`
 	ClientName string            `json:"client_name,omitempty"`
-	Confirm    bool              `json:"confirm"` // gelen bağlantılar için onay iste (kurulumsuz mod)
+	Confirm    bool              `json:"confirm"`         // gelen bağlantılar için onay iste (kurulumsuz mod)
+	FPS        int               `json:"fps"`             // uzak ekran kare hızı; 0 = bağlantı hızına göre otomatik
+	Proxy      string            `json:"proxy,omitempty"` // socks5://… veya http://…; boşsa doğrudan
+	Opt        Options           `json:"options"`
 	Recent     []Recent          `json:"recent"`
 	KnownPeers map[string][]byte `json:"known_peers"` // ID -> ajan kimlik anahtarı
 
 	mu   sync.Mutex
 	path string
+}
+
+// Options istemci tarafı tercihler (RustDesk: Ayarlar → Genel / Görüntüle).
+// Sıfır değerler varsayılan davranıştır.
+type Options struct {
+	Theme         string `json:"theme,omitempty"`           // "" (sisteme uy) | "light" | "dark"
+	NoUpdateCheck bool   `json:"no_update_check,omitempty"` // başlangıçta güncelleme denetleme
+	AutoUpdate    bool   `json:"auto_update,omitempty"`     // yeni sürümü sormadan kur
+	KeepAwake     bool   `json:"keep_awake,omitempty"`      // giden oturum süresince ekran açık kalsın
+	NoClipSync    bool   `json:"no_clip_sync,omitempty"`    // oturumlar panoyu kapalı başlasın
+
+	ViewStyle   string `json:"view_style,omitempty"`   // "" (uyarlanabilir/sığdır) | "actual" (orijinal ölçek)
+	ScrollStyle string `json:"scroll_style,omitempty"` // "" (otomatik kaydır) | "edge" (kaydırma kenarı) | "bars" (kaydırma çubuğu)
+	Quality     int    `json:"quality,omitempty"`      // 0 = dengeli (65)
+
+	ViewOnly     bool `json:"view_only,omitempty"`     // görünüm modu: girdi gönderme
+	HideCursor   bool `json:"hide_cursor,omitempty"`   // uzaktaki fare imlecini gösterme
+	ReverseWheel bool `json:"reverse_wheel,omitempty"` // ters fare tekerleği
+	SwapButtons  bool `json:"swap_buttons,omitempty"`  // sol-sağ fare tuşlarını değiştir
+	NoClipFiles  bool `json:"no_clip_files,omitempty"` // Ctrl+C/Ctrl+V ile dosya kopyalama kapalı
+	LockAfter    bool `json:"lock_after,omitempty"`    // bağlantı bitince uzak bilgisayarı kilitle
+	ShowStats    bool `json:"show_stats,omitempty"`    // kalite monitörünü göster
+}
+
+// QualityValue JPEG kalitesi (10..95).
+func (o Options) QualityValue() int {
+	if o.Quality < 10 || o.Quality > 95 {
+		return 65
+	}
+	return o.Quality
 }
 
 // DefaultServer / DefaultPin derleme sırasında gömülebilir (toolsuild.ps1 + varsayilan-sunucu.json).
@@ -70,7 +103,8 @@ func (c *Config) Reload() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.Server, c.Pin, c.Token, c.Username, c.ClientName, c.Confirm = n.Server, n.Pin, n.Token, n.Username, n.ClientName, n.Confirm
-	c.Recent, c.KnownPeers = n.Recent, n.KnownPeers
+	c.Recent, c.KnownPeers, c.FPS = n.Recent, n.KnownPeers, n.FPS
+	c.Proxy, c.Opt = n.Proxy, n.Opt
 }
 
 func (c *Config) Save() error {

@@ -77,10 +77,27 @@ func TLSConfig(host, pin string) *tls.Config {
 	}
 }
 
-// Server sunucu adresi ("host:port") ve sabitlenmiş parmak izi.
+// Server sunucu adresi ("host:port"), sabitlenmiş parmak izi ve isteğe bağlı vekil sunucu.
 type Server struct {
-	Addr string
-	Pin  string
+	Addr  string
+	Pin   string
+	Proxy string // socks5://kullanıcı:parola@host:port veya http://host:port; boşsa ortam değişkenleri
+}
+
+// ValidProxy ayar ekranında girilen vekil adresini denetler.
+func ValidProxy(p string) error {
+	if p == "" {
+		return nil
+	}
+	u, err := url.Parse(p)
+	if err != nil || u.Host == "" {
+		return errors.New("geçersiz vekil adresi (ör. socks5://10.0.0.1:1080)")
+	}
+	switch u.Scheme {
+	case "socks5", "socks5h", "http", "https":
+		return nil
+	}
+	return errors.New("vekil türü socks5:// veya http:// olmalı")
 }
 
 func (s Server) host() string {
@@ -102,7 +119,7 @@ func (s Server) addr() string {
 func (s Server) HTTPClient() *http.Client {
 	return &http.Client{
 		Timeout:   20 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: TLSConfig(s.host(), s.Pin), Proxy: http.ProxyFromEnvironment},
+		Transport: &http.Transport{TLSClientConfig: TLSConfig(s.host(), s.Pin), Proxy: s.proxyFunc()},
 	}
 }
 
@@ -157,4 +174,15 @@ func (c *Conn) Close() error { return c.C.Close(websocket.StatusNormalClosure, "
 func Wrap(c *websocket.Conn) *Conn {
 	c.SetReadLimit(MaxMsg)
 	return &Conn{C: c}
+}
+
+func (s Server) proxyFunc() func(*http.Request) (*url.URL, error) {
+	if s.Proxy == "" {
+		return http.ProxyFromEnvironment
+	}
+	u, err := url.Parse(s.Proxy)
+	if err != nil {
+		return func(*http.Request) (*url.URL, error) { return nil, err }
+	}
+	return http.ProxyURL(u)
 }

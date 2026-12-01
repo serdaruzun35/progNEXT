@@ -8,25 +8,26 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="fit">
+<script src="icons.js"></script>
 <div class="app">
   <header class="topbar">
     <div class="brand"><img src="logo.svg" alt="" width="26" height="26"><span>Prog<span class="next">NEXT</span></span></div>
     <div class="pill hidden" id="updBox">
       <span><b>Yeni sürüm <span id="updVer"></span></b> <span class="muted">(şu an <span id="updCur"></span>)</span></span>
-      <button id="updBtn" class="small">Güncelle</button>
+      <button id="updBtn" class="small"><svg class="ic"><use href="#i-download"/></svg><span>Güncelle</span></button>
       <span id="updErr" class="err"></span>
     </div>
     <span class="grow"></span>
     <span id="ver" class="muted small-text"></span>
-    <button class="icon small-text" id="updCheck">Güncellemeleri denetle</button>
-    <button class="icon" id="openSettings">⚙ Ayarlar</button>
+    <button class="icon small-text" id="updCheck"><svg class="ic"><use href="#i-refresh"/></svg><span>Güncellemeleri denetle</span></button>
+    <button class="icon" id="openSettings"><svg class="ic"><use href="#i-sliders"/></svg>Ayarlar</button>
   </header>
 
   <div class="strip hidden" id="installBox">
     <span class="grow"><b id="installTitle">ProgNEXT bu bilgisayara kurulu değil</b>
       <span class="muted" id="installText">Kurarsanız Başlat menüsünden açılır, yeni sürümler tek tıkla gelir. Yönetici izni gerekmez.</span></span>
     <label class="inline"><input type="checkbox" id="installDesktop" checked> Masaüstü kısayolu</label>
-    <button id="installBtn" class="small">Bu bilgisayara kur</button>
+    <button id="installBtn" class="small"><svg class="ic"><use href="#i-download"/></svg><span>Bu bilgisayara kur</span></button>
     <button id="installLater" class="small ghost">Şimdi değil</button>
     <span id="installErr" class="err"></span>
   </div>
@@ -34,62 +35,62 @@
   <div class="strip bad hidden" id="trustBox">
     <span class="grow clip"><b>Sunucu sertifikası doğrulanamadı.</b>
       Parmak izi <code id="trustFp" class="mono"></code> yönetim panelindekiyle aynıysa güvenin.</span>
-    <button id="trustBtn" class="small">Bu sunucuya güven</button>
+    <button id="trustBtn" class="small"><svg class="ic"><use href="#i-shield-check"/></svg>Bu sunucuya güven</button>
   </div>
 
   <main class="home">
     <section class="left">
       <div class="card compact">
-        <div class="row"><h2 class="grow">Bu bilgisayar</h2><span id="modeBadge" class="badge"></span></div>
+        <div class="row"><h2 class="grow"><svg class="ic"><use href="#i-monitor"/></svg> Bu bilgisayar</h2><span id="modeBadge" class="badge"></span></div>
         <div class="idrow">
           <div>
             <div class="muted lbl">ID</div>
-            <div class="row"><div id="myId" class="bigid">— — —</div><button class="icon" id="copyId" title="Kopyala">⧉</button></div>
+            <div class="row"><div id="myId" class="bigid">— — —</div><button class="icon" id="copyId" title="ID'yi kopyala"><svg class="ic"><use href="#i-copy"/></svg></button></div>
           </div>
         </div>
         <div id="tempBox">
           <div class="muted lbl">Geçici parola</div>
           <div class="row"><div id="tempPw" class="pw grow">—</div>
-            <button class="icon" id="copyPw" title="Kopyala">⧉</button>
-            <button class="icon" id="newPw" title="Yeni parola">⟳</button></div>
+            <button class="icon" id="copyPw" title="Parolayı kopyala"><svg class="ic"><use href="#i-copy"/></svg></button>
+            <button class="icon" id="newPw" title="Yeni parola üret"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
         </div>
         <div id="permBox" class="hidden muted">Gözetimsiz erişim açık; kalıcı parola ile bağlanılır.</div>
         <div class="statusline"><span id="statusDot" class="dot"></span><span id="statusText" class="clip">Başlatılıyor…</span></div>
       </div>
 
       <div class="card compact">
-        <h2>Gözetimsiz erişim</h2>
+        <h2><svg class="ic"><use href="#i-shield"/></svg> Gözetimsiz erişim</h2>
         <p class="muted small-text" id="svcText">Kimse başında değilken de, oturum açma ve UAC ekranları dahil bağlanılabilir.</p>
         <div class="row wrap">
-          <button id="svcInstall" class="small">Kur…</button>
-          <button id="svcPass" class="small ghost hidden">Parolayı değiştir…</button>
-          <button id="svcRemove" class="small ghost hidden">Kaldır</button>
+          <button id="svcInstall" class="small"><svg class="ic"><use href="#i-shield"/></svg><span>Kur…</span></button>
+          <button id="svcPass" class="small ghost hidden"><svg class="ic"><use href="#i-key"/></svg>Parolayı değiştir…</button>
+          <button id="svcRemove" class="small ghost hidden"><svg class="ic"><use href="#i-trash"/></svg>Kaldır</button>
         </div>
       </div>
 
       <div class="card compact" id="sessBox" style="display:none">
-        <h2>Bağlı olanlar</h2>
+        <h2><svg class="ic"><use href="#i-power"/></svg> Bağlı olanlar</h2>
         <div id="sessList" class="list"></div>
       </div>
     </section>
 
     <section class="right">
       <form class="card compact" id="connectForm">
-        <h2>Uzak bilgisayara bağlan</h2>
+        <h2><svg class="ic"><use href="#i-arrow-right"/></svg> Uzak bilgisayara bağlan</h2>
         <div class="row" style="align-items:flex-end">
           <div class="grow"><label>Uzak ID</label><input id="rid" class="mono" placeholder="123 456 789" autocomplete="off"></div>
           <div class="grow"><label>Parola</label><input id="rpw" type="password" autocomplete="off"></div>
-          <button type="submit" style="height:38px">Bağlan</button>
+          <button type="submit" style="height:38px"><svg class="ic"><use href="#i-arrow-right"/></svg>Bağlan</button>
         </div>
         <p id="connErr" class="err"></p>
       </form>
 
       <div class="card compact fill">
         <div class="tabs">
-          <button data-tab="recent" class="active">Son bağlantılar</button>
-          <button data-tab="book">Adres defteri</button>
+          <button data-tab="recent" class="active"><svg class="ic"><use href="#i-clock"/></svg>Son bağlantılar</button>
+          <button data-tab="book"><svg class="ic"><use href="#i-book"/></svg>Adres defteri</button>
           <span class="grow"></span>
-          <input id="search" placeholder="Ara" style="width:170px; padding:5px 9px">
+          <span class="searchw"><svg class="ic"><use href="#i-search"/></svg><input id="search" placeholder="Ara" style="width:170px; padding:5px 9px"></span>
         </div>
         <div id="listRecent" class="list"></div>
         <div id="listBook" class="list hidden"></div>
@@ -98,39 +99,34 @@
   </main>
 </div>
 
-<dialog id="settingsDlg" class="wide">
-  <form id="settingsForm" method="dialog">
-    <div class="row"><h1 class="grow">Ayarlar</h1><button value="cancel" class="icon" formnovalidate title="Kapat">✕</button></div>
-    <div class="cols">
-      <div>
-        <label>Sunucu adresi</label>
-        <input name="server" placeholder="sunucu.firma.com:8443" class="mono">
-        <label>Sunucu sertifika parmak izi <span class="muted">(kendi imzalı sertifikada)</span></label>
-        <input name="pin" class="mono" placeholder="AB:CD:…">
-        <label>Bu bilgisayarın görünen adı</label>
-        <input name="client_name">
-        <label class="inline"><input type="checkbox" name="confirm"> Gelen bağlantılarda onay iste (geçici parola modunda)</label>
-        <p id="setMsg" class="warn"></p>
-        <div class="row"><button value="save">Kaydet</button><button value="cancel" class="ghost" formnovalidate>Kapat</button></div>
-      </div>
-      <div>
-        <h2>Sunucu hesabı (adres defteri)</h2>
-        <div id="loginBox">
-          <div class="row"><input id="luser" placeholder="Kullanıcı adı"><input id="lpass" type="password" placeholder="Parola"></div>
-          <div class="row" style="margin-top:8px"><button type="button" id="loginBtn" class="small">Giriş yap</button><span id="loginMsg" class="err"></span></div>
-        </div>
-        <div id="logoutBox" class="row hidden"><span class="grow">Giriş yapıldı: <b id="loggedUser"></b></span><button type="button" id="logoutBtn" class="small ghost">Çıkış</button></div>
-        <h2 style="margin-top:18px">Güvenlik</h2>
-        <button type="button" id="forgetBtn" class="small ghost">Bilinen cihaz anahtarlarını temizle</button>
-        <div id="uninstallBox" class="hidden">
-          <h2 style="margin-top:18px">Kurulum</h2>
-          <p class="muted small-text clip" id="installDir"></p>
-          <button type="button" id="uninstallBtn" class="small danger">ProgNEXT'i kaldır…</button>
-        </div>
-      </div>
-    </div>
-  </form>
-</dialog>
+<!-- Ayarlar sayfası (RustDesk düzeni). İçerik settings.js tarafından üretilir. -->
+<div class="settings hidden" id="settingsPage">
+  <aside class="snav">
+    <div class="snav-title">Ayarlar</div>
+    <button data-sec="genel" class="active"><svg class="ic"><use href="#i-sliders"/></svg>Genel</button>
+    <button data-sec="guvenlik"><svg class="ic"><use href="#i-lock"/></svg>Güvenlik</button>
+    <button data-sec="ag"><svg class="ic"><use href="#i-link"/></svg>Ağ</button>
+    <button data-sec="goruntule"><svg class="ic"><use href="#i-monitor"/></svg>Görüntüle</button>
+    <button data-sec="hesap"><svg class="ic"><use href="#i-user"/></svg>Hesap</button>
+    <button data-sec="yazici"><svg class="ic"><use href="#i-printer"/></svg>Yazıcı</button>
+    <button data-sec="hakkinda"><svg class="ic"><use href="#i-info"/></svg>Hakkında</button>
+    <span class="grow"></span>
+    <button id="settingsBack" class="back"><svg class="ic"><use href="#i-arrow-left"/></svg>Ana ekrana dön</button>
+  </aside>
+  <main class="scontent" id="scontent"></main>
+  <div class="polbar hidden" id="polbar">
+    <span class="grow">Güvenlik ayarlarında kaydedilmemiş değişiklik var.</span>
+    <button id="polUndo" class="small ghost">Vazgeç</button>
+    <button id="polSave" class="small"><svg class="ic"><use href="#i-save"/></svg>Kaydet</button>
+  </div>
+  <div class="smsg" id="smsg"></div>
+</div>
+
+<!-- Eski düğmeler: Ayarlar sayfası bunları tetikler -->
+<div class="hidden">
+  <button type="button" id="forgetBtn"></button>
+  <div id="uninstallBox"><p id="installDir"></p><button type="button" id="uninstallBtn"></button></div>
+</div>
 
 <dialog id="passDlg">
   <form id="passForm" method="dialog">
@@ -139,16 +135,17 @@
     <label>Kalıcı parola</label><input name="p1" type="password" minlength="8" required>
     <label>Tekrar</label><input name="p2" type="password" minlength="8" required>
     <p id="passErr" class="err"></p>
-    <div class="row"><button value="ok">Devam</button><button value="cancel" class="ghost" formnovalidate>Vazgeç</button></div>
+    <div class="row"><button value="ok"><svg class="ic"><use href="#i-check"/></svg>Devam</button><button value="cancel" class="ghost" formnovalidate>Vazgeç</button></div>
   </form>
 </dialog>
 
 <dialog id="confirmDlg" class="incoming">
   <h1>Gelen bağlantı isteği</h1>
   <p><b id="cfName"></b> <span class="muted" id="cfInfo"></span> bu bilgisayarı görmek ve kontrol etmek istiyor.</p>
-  <div class="row"><button id="cfAccept">Kabul et</button><button id="cfReject" class="danger">Reddet</button></div>
+  <div class="row"><button id="cfAccept"><svg class="ic"><use href="#i-check"/></svg>Kabul et</button><button id="cfReject" class="danger"><svg class="ic"><use href="#i-x"/></svg>Reddet</button></div>
 </dialog>
 
 <script src="home.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ type Home struct {
 	Restart func(exe string)
 	// Quit bu süreci kapatır (kaldırmadan sonra; main ayarlar).
 	Quit func()
-	upd     updState
+	upd  updState
 
 	mu        sync.Mutex
 	agentCfg  *agent.Config
@@ -95,8 +95,7 @@ func (h *Home) Start() {
 	h.sessions = map[string]*inSession{}
 	h.pending = map[string]chan bool{}
 	h.pendingIn = map[string]agent.Incoming{}
-	h.tempPw = randomPassword()
-	h.creds = []agent.Cred{agent.TempCred(h.tempPw)}
+	h.newTempPassword()
 	go h.updateLoop()
 	go func() {
 		for {
@@ -141,8 +140,8 @@ func (h *Home) startAgent() {
 		h.mu.Unlock()
 		return
 	}
-	if cfg.Server != h.Cfg.Server || cfg.Pin != h.Cfg.Pin {
-		cfg.Server, cfg.Pin = h.Cfg.Server, h.Cfg.Pin
+	if cfg.Server != h.Cfg.Server || cfg.Pin != h.Cfg.Pin || cfg.Proxy != h.Cfg.Proxy {
+		cfg.Server, cfg.Pin, cfg.Proxy = h.Cfg.Server, h.Cfg.Pin, h.Cfg.Proxy
 		cfg.Save()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -170,8 +169,7 @@ func (h *Home) startAgent() {
 		func() []agent.Cred {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			out := append([]agent.Cred{}, h.creds...)
-			return append(out, cfg.Creds()...)
+			return append([]agent.Cred{}, h.creds...) // kalıcı parola ve ayarlar ajan tarafında eklenir
 		},
 		h.confirm,
 		func(in agent.Incoming, cancel context.CancelFunc) {
@@ -230,9 +228,14 @@ func (h *Home) Handler() http.Handler {
 	mux.HandleFunc("POST /api/service", h.apiService)
 	mux.HandleFunc("POST /api/update", h.apiUpdate)
 	mux.HandleFunc("POST /api/install", h.apiInstall)
+	mux.HandleFunc("GET /api/prefs", h.apiPrefs)
+	mux.HandleFunc("POST /api/prefs/client", h.apiPrefsClient)
+	mux.HandleFunc("POST /api/prefs/policy", h.apiPrefsPolicy)
+	mux.HandleFunc("POST /api/prefs/permpass", h.apiPrefsPermPass)
+	mux.HandleFunc("POST /api/service/ctl", h.apiServiceCtl)
 	mux.HandleFunc("POST /api/uninstall", h.apiUninstall)
 	mux.HandleFunc("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
-		h.checkUpdate()
+		h.checkUpdateEx(true)
 		writeJSON(w, h.updateInfo())
 	})
 	return mux
@@ -268,6 +271,11 @@ func (h *Home) apiState(w http.ResponseWriter, r *http.Request) {
 	} else {
 		me["id"], me["online"], me["error"], me["temp_password"] = h.myID, h.online, h.agentErr, h.tempPw
 		me["untrusted"] = h.untrusted
+		if cfg, err := agent.LoadConfig(agent.UserConfigPath()); err == nil {
+			p := cfg.Policy
+			p.Normalize()
+			me["pass_mode"], me["has_perm"] = p.PassMode, len(cfg.PermKey) > 0
+		}
 	}
 	sessions := []*inSession{}
 	for _, s := range h.sessions {
@@ -282,7 +290,7 @@ func (h *Home) apiState(w http.ResponseWriter, r *http.Request) {
 		"me": me,
 		"settings": map[string]any{
 			"server": h.Cfg.Server, "pin": h.Cfg.Pin, "username": h.Cfg.Username, "logged_in": h.Cfg.Token != "",
-			"client_name": h.Cfg.ClientName, "confirm": h.Cfg.Confirm,
+			"client_name": h.Cfg.ClientName, "confirm": h.Cfg.Confirm, "fps": h.Cfg.FPS, "theme": h.Cfg.Opt.Theme,
 		},
 		"recent":   h.Cfg.Recent,
 		"sessions": sessions,
@@ -333,10 +341,8 @@ func LaunchViewer(id, password string) error {
 
 func (h *Home) apiSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Server     string `json:"server"`
-		Pin        string `json:"pin"`
-		ClientName string `json:"client_name"`
-		Confirm    bool   `json:"confirm"`
+		Server string `json:"server"`
+		Pin    string `json:"pin"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		jsonErr(w, "geçersiz istek")
@@ -348,10 +354,6 @@ func (h *Home) apiSettings(w http.ResponseWriter, r *http.Request) {
 	h.Cfg.Update(func(c *Config) {
 		changed = c.Server != in.Server || c.Pin != netx.NormalizeFP(in.Pin)
 		c.Server, c.Pin = in.Server, netx.NormalizeFP(in.Pin)
-		if strings.TrimSpace(in.ClientName) != "" {
-			c.ClientName = strings.TrimSpace(in.ClientName)
-		}
-		c.Confirm = in.Confirm
 		if changed {
 			c.Token, c.Username = "", ""
 		}
@@ -363,7 +365,7 @@ func (h *Home) apiSettings(w http.ResponseWriter, r *http.Request) {
 	// Bağlantı testi
 	res := map[string]any{"ok": true}
 	if in.Server != "" {
-		cl := netx.Server{Addr: in.Server, Pin: h.Cfg.Pin}.HTTPClient()
+		cl := netx.Server{Addr: in.Server, Pin: h.Cfg.Pin, Proxy: h.Cfg.Proxy}.HTTPClient()
 		resp, err := cl.Get(netx.Server{Addr: in.Server}.URL("/api/health", nil))
 		if err != nil {
 			var ue *netx.UntrustedCertError
@@ -390,7 +392,9 @@ func (h *Home) apiTrust(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func (h *Home) srv() netx.Server { return netx.Server{Addr: h.Cfg.Server, Pin: h.Cfg.Pin} }
+func (h *Home) srv() netx.Server {
+	return netx.Server{Addr: h.Cfg.Server, Pin: h.Cfg.Pin, Proxy: h.Cfg.Proxy}
+}
 
 func (h *Home) apiLogin(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Username, Password string }
@@ -461,12 +465,7 @@ func (h *Home) apiBook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Home) apiNewPass(w http.ResponseWriter, r *http.Request) {
-	pw := randomPassword()
-	c := agent.TempCred(pw)
-	h.mu.Lock()
-	h.tempPw, h.creds = pw, []agent.Cred{c}
-	h.mu.Unlock()
-	writeJSON(w, map[string]string{"password": pw})
+	writeJSON(w, map[string]string{"password": h.newTempPassword()})
 }
 
 func (h *Home) apiConfirm(w http.ResponseWriter, r *http.Request) {

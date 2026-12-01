@@ -47,7 +47,7 @@ async function refresh() {
   $("#trustFp").textContent = (me.untrusted || "").match(/.{1,2}/g)?.join(":") || "";
 
   const installed = me.service !== "yok";
-  $("#svcInstall").textContent = installed ? "Yeniden kur…" : "Kur…";
+  $("#svcInstall span").textContent = installed ? "Yeniden kur…" : "Kur…";
   $("#svcPass").classList.toggle("hidden", !installed);
   $("#svcRemove").classList.toggle("hidden", !installed);
   $("#svcText").textContent = installed
@@ -60,7 +60,7 @@ async function refresh() {
     sl.append(el("div", { class: "row", style: "padding:4px 0" },
       el("span", { class: "dot on" }),
       el("span", { class: "grow" }, s.in.ClientName || "?", " ", el("span", { class: "muted" }, s.in.ClientIP)),
-      el("button", { class: "small danger", onclick: () => api("POST", "kick", { session: s.in.Session }) }, "Bağlantıyı kes")));
+      el("button", { class: "small danger", onclick: () => api("POST", "kick", { session: s.in.Session }) }, icon("power"), "Kes")));
   }
   $("#sessBox").style.display = state.sessions.length ? "" : "none";
 
@@ -74,6 +74,7 @@ async function refresh() {
   } else if (!p && $("#confirmDlg").open) { $("#confirmDlg").close(); shownConfirm = null; }
 
   $("#ver").textContent = "Sürüm " + state.version;
+  applyTheme(state.settings.theme || "");
   if (svc && me.service_version && me.service_version !== state.version) {
     $("#svcText").textContent += ` (servis sürümü ${me.service_version})`;
   }
@@ -90,18 +91,18 @@ function renderInstall(i) {
   if (i.installed && !i.running_installed) {
     $("#installTitle").textContent = "Bu bilgisayarda kurulu bir ProgNEXT var" + (i.installed_version ? ` (sürüm ${i.installed_version})` : "");
     $("#installText").textContent = `Şu an kurulu olmayan bir kopyayı çalıştırıyorsunuz (sürüm ${state.version}). Kurulu sürümü bununla değiştirebilirsiniz; ayarlar ve ID korunur.`;
-    $("#installBtn").textContent = "Kurulu sürümü bununla değiştir";
+    $("#installBtn span").textContent = "Kurulu sürümü bununla değiştir";
   }
   $("#uninstallBox").classList.toggle("hidden", !i.running_installed);
   $("#installDir").textContent = "Kurulu: " + i.dir;
 }
 $("#installLater").addEventListener("click", () => { installDismissed = true; $("#installBox").classList.add("hidden"); });
 $("#installBtn").addEventListener("click", async () => {
-  $("#installErr").textContent = ""; $("#installBtn").disabled = true; $("#installBtn").textContent = "Kuruluyor…";
+  $("#installErr").textContent = ""; $("#installBtn").disabled = true; $("#installBtn span").textContent = "Kuruluyor…";
   try {
     await api("POST", "install", { desktop: $("#installDesktop").checked });
-    $("#installBtn").textContent = "Kuruldu, açılıyor…";
-  } catch (e) { $("#installErr").textContent = e.message; $("#installBtn").disabled = false; $("#installBtn").textContent = "Bu bilgisayara kur"; }
+    $("#installBtn span").textContent = "Kuruldu, açılıyor…";
+  } catch (e) { $("#installErr").textContent = e.message; $("#installBtn").disabled = false; $("#installBtn span").textContent = "Bu bilgisayara kur"; }
 });
 $("#uninstallBtn").addEventListener("click", async () => {
   if (!confirm("ProgNEXT bu bilgisayardan kaldırılsın mı? Pencere kapanacak.")) return;
@@ -119,29 +120,29 @@ function renderUpdate(u) {
   $("#updVer").textContent = u.version || "";
   $("#updCur").textContent = u.current;
   $("#updBtn").disabled = !!u.busy;
-  $("#updBtn").textContent = u.busy ? "Güncelleniyor…" : "Güncelle";
+  $("#updBtn span").textContent = u.busy ? "Güncelleniyor…" : "Güncelle";
   if (!updating) $("#updErr").textContent = u.available ? (u.error || "") : "";
 }
 
 let updating = false;
 $("#updBtn").addEventListener("click", async () => {
   updating = true;
-  $("#updBtn").disabled = true; $("#updBtn").textContent = "İndiriliyor…"; $("#updErr").textContent = "";
+  $("#updBtn").disabled = true; $("#updBtn span").textContent = "İndiriliyor…"; $("#updErr").textContent = "";
   try {
     await api("POST", "update");
-    $("#updBtn").textContent = "Yeniden başlatılıyor…";
+    $("#updBtn span").textContent = "Yeniden başlatılıyor…";
   } catch (e) {
-    $("#updErr").textContent = e.message; $("#updBtn").disabled = false; $("#updBtn").textContent = "Güncelle"; updating = false;
+    $("#updErr").textContent = e.message; $("#updBtn").disabled = false; $("#updBtn span").textContent = "Güncelle"; updating = false;
   }
 });
 $("#updCheck").addEventListener("click", async () => {
-  $("#updCheck").textContent = "Denetleniyor…";
+  $("#updCheck span").textContent = "Denetleniyor…";
   try {
     const u = await api("POST", "update/check");
     renderUpdate(u);
-    $("#updCheck").textContent = u.available ? "Yeni sürüm var" : (u.error ? "Denetlenemedi: " + u.error : (u.enabled ? "Güncel" : "Bu derlemede güncelleme kapalı"));
-  } catch (e) { $("#updCheck").textContent = "Denetlenemedi"; }
-  setTimeout(() => { $("#updCheck").textContent = "Güncellemeleri denetle"; }, 5000);
+    $("#updCheck span").textContent = u.available ? "Yeni sürüm var" : (u.error ? "Denetlenemedi: " + u.error : (u.enabled ? "Güncel" : "Bu derlemede güncelleme kapalı"));
+  } catch (e) { $("#updCheck span").textContent = "Denetlenemedi"; }
+  setTimeout(() => { $("#updCheck span").textContent = "Güncellemeleri denetle"; }, 5000);
 });
 
 function renderLists() {
@@ -210,38 +211,7 @@ $("#newPw").addEventListener("click", async () => { await api("POST", "newpass")
 $("#trustBtn").addEventListener("click", async () => { await api("POST", "trust", { fingerprint: state.me.untrusted }); refresh(); });
 
 // Ayarlar
-$("#openSettings").addEventListener("click", () => {
-  const f = $("#settingsForm"), s = state.settings;
-  f.server.value = s.server || ""; f.pin.value = (s.pin || "").match(/.{1,2}/g)?.join(":") || "";
-  f.client_name.value = s.client_name || ""; f.confirm.checked = !!s.confirm;
-  $("#setMsg").textContent = "";
-  $("#loginBox").classList.toggle("hidden", s.logged_in);
-  $("#logoutBox").classList.toggle("hidden", !s.logged_in);
-  $("#loggedUser").textContent = s.username || "";
-  $("#settingsDlg").showModal();
-});
-$("#settingsForm").addEventListener("submit", async (e) => {
-  if (e.submitter && e.submitter.value !== "save") return;
-  e.preventDefault();
-  const f = e.target;
-  try {
-    const r = await api("POST", "settings", { server: f.server.value, pin: f.pin.value, client_name: f.client_name.value, confirm: f.confirm.checked });
-    if (r.untrusted) {
-      if (confirm("Sunucu sertifikası tanınmıyor.\n\nParmak izi:\n" + r.untrusted.match(/.{1,2}/g).join(":") +
-        "\n\nBu, sunucu yönetim panelinde (Ayarlar) görünen parmak iziyle aynı mı? Aynıysa Tamam'a basın.")) {
-        await api("POST", "trust", { fingerprint: r.untrusted });
-      } else { $("#setMsg").textContent = "Sertifika onaylanmadı; bağlantı kurulamaz."; refresh(); return; }
-    } else if (r.warning) { $("#setMsg").textContent = r.warning; refresh(); return; }
-    $("#settingsDlg").close();
-    refresh();
-  } catch (err) { $("#setMsg").textContent = err.message; }
-});
-$("#loginBtn").addEventListener("click", async () => {
-  $("#loginMsg").textContent = "";
-  try { await api("POST", "login", { username: $("#luser").value, password: $("#lpass").value }); $("#lpass").value = ""; $("#settingsDlg").close(); await refresh(); loadBook(); }
-  catch (e) { $("#loginMsg").textContent = e.message; }
-});
-$("#logoutBtn").addEventListener("click", async () => { await api("POST", "logout"); $("#settingsDlg").close(); refresh(); });
+$("#openSettings").addEventListener("click", () => openSettingsPage());
 $("#forgetBtn").addEventListener("click", async () => {
   if (!confirm("Bağlandığınız cihazların kayıtlı kimlik anahtarları silinsin mi? Bir sonraki bağlantıda yeniden kaydedilir.")) return;
   await api("POST", "forget-peers"); alert("Temizlendi.");
@@ -270,7 +240,14 @@ $("#passForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;
   if (f.p1.value !== f.p2.value) { $("#passErr").textContent = "Parolalar aynı değil."; return; }
-  try { await api("POST", "service", { action: passAction, password: f.p1.value }); $("#passDlg").close(); }
+  try {
+    if (passAction === "permpass") {
+      const r = await api("POST", "prefs/permpass", { password: f.p1.value });
+      $("#passDlg").close();
+      openSettingsPage("guvenlik");
+      if (r && r.elevated) alert("Yönetici izni penceresini onaylayın; kalıcı parola servise uygulanacak.");
+    } else { await api("POST", "service", { action: passAction, password: f.p1.value }); $("#passDlg").close(); }
+  }
   catch (err) { $("#passErr").textContent = err.message; }
 });
 

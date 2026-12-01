@@ -54,7 +54,9 @@ func (l *Lockout) Success() {
 
 // InProcessHandler oturumu bu süreç içinde çalıştırır (kurulumsuz mod).
 // onStart oturum doğrulanınca (iptal işleviyle), onEnd oturum bitince çağrılır.
-func InProcessHandler(cfg *Config, lock *Lockout, creds func() []Cred, confirm func(Incoming) bool,
+// tempCreds geçerli tek seferlik parolayı verir; kalıcı parola ve güvenlik ayarları her
+// bağlantıda ayar dosyasından yeniden okunur (Ayarlar'daki değişiklikler hemen geçerli olur).
+func InProcessHandler(cfg *Config, lock *Lockout, tempCreds func() []Cred, confirm func(Incoming) bool,
 	onStart func(in Incoming, cancel context.CancelFunc), onEnd func(in Incoming)) func(context.Context, Incoming, func(bool, string)) {
 	return func(ctx context.Context, in Incoming, report func(bool, string)) {
 		ctx, cancel := context.WithCancel(ctx)
@@ -68,9 +70,14 @@ func InProcessHandler(cfg *Config, lock *Lockout, creds func() []Cred, confirm f
 			report(false, "röle: "+err.Error())
 			return
 		}
+		pol, perm := cfg.Policy, cfg.Creds()
+		if fresh, err := LoadConfig(cfg.Path()); err == nil {
+			pol, perm = fresh.Policy, fresh.Creds()
+		}
 		started := false
 		err = RunSession(ctx, conn, cfg.Key(), SessionOpts{
-			Creds:   creds(),
+			Creds:   CredsFor(pol, tempCreds(), perm),
+			Policy:  pol,
 			In:      in,
 			Confirm: confirm,
 			OnAuth: func(ok bool, reason string) {
@@ -183,7 +190,8 @@ func RunHelper(session, token, resultFile, clientName, clientIP string) error {
 		return err
 	}
 	return RunSession(ctx, conn, cfg.Key(), SessionOpts{
-		Creds:   cfg.Creds(),
+		Creds:   CredsFor(cfg.Policy, nil, cfg.Creds()), // serviste tek seferlik parola yok
+		Policy:  cfg.Policy,
 		Service: true,
 		In:      Incoming{Session: session, ClientName: clientName, ClientIP: clientIP},
 		OnAuth: func(ok bool, reason string) {

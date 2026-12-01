@@ -16,12 +16,12 @@ import (
 
 // updState ana penceredeki güncelleme durumu.
 type updState struct {
-	mu       sync.Mutex
-	m        *update.Manifest
-	newer    bool
-	err      string
-	busy     bool
-	checked  time.Time
+	mu      sync.Mutex
+	m       *update.Manifest
+	newer   bool
+	err     string
+	busy    bool
+	checked time.Time
 }
 
 // updateLoop sunucuda yeni sürüm olup olmadığını düzenli denetler.
@@ -33,9 +33,15 @@ func (h *Home) updateLoop() {
 	}
 }
 
-func (h *Home) checkUpdate() {
+func (h *Home) checkUpdate() { h.checkUpdateEx(false) }
+
+// checkUpdateEx manual=true: kullanıcı "Güncellemeleri denetle"ye bastı (ayar kapalı olsa da denetle).
+func (h *Home) checkUpdateEx(manual bool) {
 	h.Cfg.Reload()
 	if h.Cfg.Server == "" || !update.Enabled() {
+		return
+	}
+	if h.Cfg.Opt.NoUpdateCheck && !manual {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -48,6 +54,9 @@ func (h *Home) checkUpdate() {
 	if err != nil {
 		h.upd.err = err.Error()
 		log.Printf("güncelleme denetimi: %v", err)
+	}
+	if err == nil && newer && !manual {
+		go h.autoUpdate()
 	}
 }
 
@@ -78,6 +87,22 @@ func exeWritable() (string, bool) {
 
 // apiUpdate yeni sürümü indirir, doğrular, programı değiştirir ve yeniden başlatır.
 func (h *Home) apiUpdate(w http.ResponseWriter, r *http.Request) {
+	ver, exe, err := h.performUpdate(r.Context())
+	if err != nil {
+		jsonErr(w, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "version": ver})
+	if h.Restart != nil {
+		go func() {
+			time.Sleep(300 * time.Millisecond) // yanıt gitsin
+			h.Restart(exe)
+		}()
+	}
+}
+
+// performUpdate yeni sürümü indirir, doğrular ve programı değiştirir (yeniden başlatmaz).
+func (h *Home) performUpdate(ctx context.Context) (string, string, error) {
 	h.upd.mu.Lock()
 	m, newer, busy := h.upd.m, h.upd.newer, h.upd.busy
 	if !busy && m != nil && newer {
@@ -85,12 +110,10 @@ func (h *Home) apiUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	h.upd.mu.Unlock()
 	if busy {
-		jsonErr(w, "güncelleme zaten sürüyor")
-		return
+		return "", "", errors.New("güncelleme zaten sürüyor")
 	}
 	if m == nil || !newer {
-		jsonErr(w, "yeni sürüm yok")
-		return
+		return "", "", errors.New("yeni sürüm yok")
 	}
 	done := func(err error) {
 		h.upd.mu.Lock()
@@ -104,25 +127,39 @@ func (h *Home) apiUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		err := errors.New("program yazılamayan bir klasörde (" + filepath.Dir(exe) + "); ProgNEXT.exe'yi masaüstü gibi bir yere kopyalayıp oradan çalıştırın. Gözetimsiz servis kendini ayrıca günceller.")
 		done(err)
-		jsonErr(w, err.Error())
-		return
+		return "", "", err
 	}
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "ProgNEXT", "guncelleme")
-	newExe, err := update.Download(r.Context(), h.srv(), m, dir)
+	newExe, err := update.Download(ctx, h.srv(), m, dir)
 	if err == nil {
 		err = update.Replace(exe, newExe)
 	}
 	if err != nil {
 		done(err)
-		jsonErr(w, err.Error())
-		return
+		return "", "", err
 	}
 	log.Printf("güncellendi: %s -> %s", proto.Version, m.Version)
-	writeJSON(w, map[string]any{"ok": true, "version": m.Version})
+	return m.Version, exe, nil
+}
+
+// autoUpdate Ayarlar → Genel → "Otomatik güncelleme" açıksa yeni sürümü kendiliğinden kurar.
+func (h *Home) autoUpdate() {
+	h.Cfg.Reload()
+	if !h.Cfg.Opt.AutoUpdate {
+		return
+	}
+	h.mu.Lock()
+	active := len(h.sessions) > 0
+	h.mu.Unlock()
+	if active { // bu bilgisayara bağlı biri varken yeniden başlatma
+		return
+	}
+	_, exe, err := h.performUpdate(context.Background())
+	if err != nil {
+		log.Printf("otomatik güncelleme: %v", err)
+		return
+	}
 	if h.Restart != nil {
-		go func() {
-			time.Sleep(300 * time.Millisecond) // yanıt gitsin
-			h.Restart(exe)
-		}()
+		h.Restart(exe)
 	}
 }

@@ -40,13 +40,14 @@ function connect() {
         setTitle("ProgNEXT – " + (m.host || m.id));
         setScreens(m.screens);
         localPath = m.local_home ? m.local_home + "\\Desktop" : "";
+        applyOptions(m.opt || {}, m.perms || { input: true, clipboard: true, files: true }, m.clip_on !== false);
         sendSettings();
         stage.focus();
         break;
       case "info":
         setScreens(m.screens);
         $("#desk").classList.toggle("hidden", !m.desktop || m.desktop.toLowerCase() === "default");
-        $("#desk").textContent = m.desktop === "Winlogon" ? "Güvenli masaüstü (oturum açma / UAC)" : m.desktop;
+        $("#desk").textContent = m.desktop === "Winlogon" ? "Güvenli masaüstü" : m.desktop;
         break;
       case "closed":
         closed = true; connected = false;
@@ -56,6 +57,9 @@ function connect() {
       case "filelist": onFileList(m); break;
       case "fileop": onFileOp(m); break;
       case "xfer": onXfer(m); break;
+      case "pasteReady": sendPasteKeys(); break;
+      case "pasteFailed": pasteWait = false; break;
+      case "cliptoast": onClipToast(m); break;
     }
   };
   ws.onclose = () => { if (!closed) overlay("Yerel bağlantı kapandı", false, true); };
@@ -65,23 +69,89 @@ function setScreens(list) {
   if (!list || !list.length) return;
   screens = list;
   const sel = $("#screenSel"); sel.replaceChildren();
-  list.forEach((s, i) => sel.append(el("option", { value: i }, `Ekran ${i + 1}${s.primary ? " (birincil)" : ""} – ${s.w}×${s.h}`)));
+  list.forEach((s, i) => sel.append(el("option", { value: i }, `Ekran ${i + 1}${s.primary ? " (birincil)" : ""} · ${s.w}×${s.h}`)));
   if (screenIdx >= list.length) screenIdx = 0;
   sel.value = screenIdx;
-  sel.classList.toggle("hidden", list.length < 2);
+  document.querySelector('[data-menu="screenSel"]').classList.toggle("hidden", list.length < 2);
 }
 function sendSettings() {
-  send({ t: "settings", screen: screenIdx, quality: +$("#qualSel").value, fps: +$("#fpsSel").value });
+  // Kare hızı ana penceredeki Ayarlar'dan gelir (arka uç ekler); 0 = otomatik
+  send({ t: "settings", screen: screenIdx, quality: +$("#qualSel").value });
 }
 $("#screenSel").addEventListener("change", (e) => { screenIdx = +e.target.value; sendSettings(); });
 $("#qualSel").addEventListener("change", sendSettings);
-$("#fpsSel").addEventListener("change", sendSettings);
-$("#scaleSel").addEventListener("change", (e) => { stage.classList.toggle("actual", e.target.value === "actual"); });
+$("#scaleSel").addEventListener("change", (e) => { stage.classList.toggle("actual", e.target.value === "actual"); layoutCanvas(); });
+
+// Sığdır: uzak ekranı pencereye en-boy oranını koruyarak sığdırır (büyütmez).
+// Gerçek boyut: 1:1 gösterir; kaydırma çubuğu yoktur, fare kenara gidince görüntü kayar.
+function layoutCanvas() {
+  if (!remoteW) return;
+  let w = remoteW, h = remoteH;
+  if (!stage.classList.contains("actual")) {
+    const r = stage.getBoundingClientRect();
+    const s = Math.min(r.width / remoteW, r.height / remoteH, 1);
+    w = Math.floor(remoteW * s); h = Math.floor(remoteH * s);
+  }
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  drawCursor(...lastCursor);
+}
+new ResizeObserver(layoutCanvas).observe(stage);
+
+let pan = { x: 0, y: 0, raf: 0 };
+function panStep() {
+  pan.raf = 0;
+  if (!pan.x && !pan.y) return;
+  stage.scrollLeft += pan.x; stage.scrollTop += pan.y;
+  drawCursor(...lastCursor);
+  pan.raf = requestAnimationFrame(panStep);
+}
+function edgePan(e) {
+  if (!stage.classList.contains("actual") || opt.scroll === "bars") { pan.x = pan.y = 0; return; }
+  if (opt.scroll !== "edge") { // otomatik kaydır: görüntü fareyi orantılı olarak izler
+    const r = stage.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    stage.scrollLeft = fx * (stage.scrollWidth - stage.clientWidth);
+    stage.scrollTop = fy * (stage.scrollHeight - stage.clientHeight);
+    return;
+  }
+  const r = stage.getBoundingClientRect(), E = 48, k = 0.45;
+  const d = (v, lo, hi) => v < lo + E ? -(lo + E - v) * k : v > hi - E ? (v - (hi - E)) * k : 0;
+  pan.x = Math.round(d(e.clientX, r.left, r.right)); pan.y = Math.round(d(e.clientY, r.top, r.bottom));
+  if ((pan.x || pan.y) && !pan.raf) pan.raf = requestAnimationFrame(panStep);
+}
+stage.addEventListener("mousemove", edgePan);
+stage.addEventListener("mouseleave", () => { pan.x = pan.y = 0; });
 $("#cadBtn").addEventListener("click", () => { send({ t: "cad" }); stage.focus(); });
 let clipOn = true;
+
+// ---- Ayarlar'dan gelen varsayılanlar ve karşı tarafın izinleri ----
+let opt = {}, perms = { input: true, clipboard: true, files: true };
+function viewOnly() { return !!opt.view_only || !perms.input; }
+function applyOptions(o, p, clipStart) {
+  opt = o; perms = p;
+  applyTheme(o.theme || "");
+  if (o.scale === "actual") { $("#scaleSel").value = "actual"; stage.classList.add("actual"); }
+  stage.classList.toggle("bars", o.scroll === "bars");
+  const q = $("#qualSel");
+  if (o.quality && ![...q.options].some(x => +x.value === o.quality)) q.append(el("option", { value: o.quality }, "Özel (" + o.quality + ")"));
+  if (o.quality) q.value = String(o.quality);
+  $("#stats").classList.toggle("hidden", !o.show_stats);
+  $("#cadBtn").classList.toggle("hidden", viewOnly());
+  $("#clipBtn").classList.toggle("hidden", !p.clipboard);
+  $("#filesBtn").classList.toggle("hidden", !p.files);
+  canvas.style.cursor = viewOnly() ? "default" : "";
+  if (viewOnly()) $("#title").textContent += o.view_only ? "  ·  Görünüm modu" : "  ·  Karşı taraf kontrole izin vermiyor";
+  clipOn = clipStart;
+  $("#clipBtn").classList.toggle("off", !clipOn);
+  $("#clipBtn").dataset.tip = "Pano eşitleme: " + (clipOn ? "açık" : "kapalı");
+  layoutCanvas();
+}
 $("#clipBtn").addEventListener("click", () => {
   clipOn = !clipOn; send({ t: "clipsync", on: clipOn });
-  $("#clipBtn").textContent = "📋 Pano: " + (clipOn ? "açık" : "kapalı");
+  $("#clipBtn").classList.toggle("off", !clipOn);
+  $("#clipBtn").dataset.tip = "Pano eşitleme: " + (clipOn ? "açık" : "kapalı");
+  $("#clipBtn").dataset.tipsub = "Kopyalanan metin ve dosyalar (Ctrl+C / Ctrl+V) iki bilgisayar arasında paylaşılır. Tıklayın: " + (clipOn ? "kapat" : "aç");
+  refreshTip($("#clipBtn"));
 });
 $("#closeBtn").addEventListener("click", () => { send({ t: "close" }); });
 $("#ovClose").addEventListener("click", () => window.close());
@@ -104,7 +174,7 @@ function onVideo(buf) {
   }
   frames++; bytes += buf.byteLength;
   drawing = drawing.then(async () => {
-    if (sw !== remoteW || sh !== remoteH) { remoteW = canvas.width = sw; remoteH = canvas.height = sh; }
+    if (sw !== remoteW || sh !== remoteH) { remoteW = canvas.width = sw; remoteH = canvas.height = sh; layoutCanvas(); }
     const bmps = await Promise.all(tiles.map(t => createImageBitmap(t.blob).catch(() => null)));
     bmps.forEach((b, i) => { if (b) { ctx2d.drawImage(b, tiles[i].x, tiles[i].y); b.close(); } });
     drawCursor(cx, cy);
@@ -114,7 +184,7 @@ function onVideo(buf) {
 let lastCursor = [-1, -1];
 function drawCursor(cx, cy) {
   lastCursor = [cx, cy];
-  if (cx < 0 || !remoteW) { rcursor.style.display = "none"; return; }
+  if (cx < 0 || !remoteW || opt.hide_cursor) { rcursor.style.display = "none"; return; }
   const r = canvas.getBoundingClientRect(), sr = stage.getBoundingClientRect();
   const sx = r.width / remoteW, sy = r.height / remoteH;
   rcursor.style.display = "block";
@@ -137,34 +207,66 @@ function toRemote(e) {
   return { x: Math.round((e.clientX - r.left) * remoteW / r.width), y: Math.round((e.clientY - r.top) * remoteH / r.height) };
 }
 function mouseSend(e, extra = {}) {
-  if (!connected || !remoteW) return;
+  if (!connected || !remoteW || viewOnly()) return;
   const p = toRemote(e);
   lastPos = p;
-  send({ t: "mouse", x: p.x, y: p.y, b: buttons, ...extra });
+  send({ t: "mouse", x: p.x, y: p.y, b: mapButtons(buttons), ...extra });
 }
+// sol-sağ fare tuşlarını değiştir (bit0 sol, bit1 sağ)
+function mapButtons(b) { return opt.swap_buttons ? (b & ~3) | ((b & 1) << 1) | ((b & 2) >> 1) : b; }
 canvas.addEventListener("mousemove", (e) => {
   pendingMove = e;
   if (!moveTimer) moveTimer = setTimeout(() => { moveTimer = null; if (pendingMove) mouseSend(pendingMove); pendingMove = null; }, 16);
 });
 canvas.addEventListener("mousedown", (e) => { e.preventDefault(); stage.focus(); buttons = e.buttons & 7; mouseSend(e); });
-window.addEventListener("mouseup", (e) => { if (buttons) { buttons = e.buttons & 7; if (e.target === canvas) mouseSend(e); else send({ t: "mouse", x: lastPos.x, y: lastPos.y, b: buttons }); } });
+window.addEventListener("mouseup", (e) => { if (buttons) { buttons = e.buttons & 7; if (e.target === canvas) mouseSend(e); else if (!viewOnly()) send({ t: "mouse", x: lastPos.x, y: lastPos.y, b: mapButtons(buttons) }); } });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (stage.classList.contains("actual") && e.ctrlKey) return;
-  const wy = e.deltaY ? -Math.sign(e.deltaY) * 120 : 0, wx = e.deltaX ? Math.sign(e.deltaX) * 120 : 0;
+  const rv = opt.reverse_wheel ? -1 : 1;
+  const wy = e.deltaY ? -Math.sign(e.deltaY) * 120 * rv : 0, wx = e.deltaX ? Math.sign(e.deltaX) * 120 * rv : 0;
   mouseSend(e, { wy, wx });
 }, { passive: false });
 
 // ---- Klavye ----
 const down = new Set();
 function keyEv(e, isDown) {
-  if (!connected || !$("#files").classList.contains("hidden")) return;
+  if (!connected || !$("#files").classList.contains("hidden") || document.querySelector(".pop")) return;
+  if (viewOnly()) return;
   if (document.activeElement && document.activeElement.tagName === "SELECT") return;
   e.preventDefault();
   if (!e.code) return;
+  // Ctrl+V: önce bu bilgisayarın panosundaki dosyalar (varsa) uzağa aktarılır, sonra tuş gönderilir
+  if (e.code === "KeyV" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && opt.clip_files) {
+    if (isDown && !e.repeat && !pasteWait) { pasteWait = true; send({ t: "paste" }); }
+    return;
+  }
+  if (!isDown && e.code === "KeyV" && !down.has("KeyV")) return;
   if (isDown) down.add(e.code); else down.delete(e.code);
   send({ t: "key", code: e.code, down: isDown });
+}
+let pasteWait = false;
+function sendPasteKeys() {
+  pasteWait = false;
+  const held = down.has("ControlLeft") || down.has("ControlRight");
+  if (!held) send({ t: "key", code: "ControlLeft", down: true });
+  send({ t: "key", code: "KeyV", down: true });
+  send({ t: "key", code: "KeyV", down: false });
+  if (!held) send({ t: "key", code: "ControlLeft", down: false });
+}
+
+// ---- Pano dosya aktarımı bildirimi ----
+let toastTimer = null;
+function onClipToast(m) {
+  const t = $("#toast");
+  clearTimeout(toastTimer);
+  t.className = "toast " + m.state;
+  $("#toastText").textContent = m.text;
+  const bar = $("#toastBar");
+  bar.classList.toggle("hidden", m.state !== "run");
+  if (m.state === "run") { if (m.pct != null) bar.value = m.pct; else bar.removeAttribute("value"); }
+  if (m.state !== "run") toastTimer = setTimeout(() => t.classList.add("hidden"), m.state === "error" ? 10000 : 6000);
 }
 window.addEventListener("keydown", (e) => keyEv(e, true));
 window.addEventListener("keyup", (e) => keyEv(e, false));
@@ -203,7 +305,7 @@ function onFileList(m) {
   const rows = $(".rows", pane); rows.replaceChildren();
   for (const f of m.entries) {
     const r = el("div", { class: "frow", "data-name": f.name, "data-dir": f.dir ? "1" : "" },
-      el("span", {}, f.dir ? "📁" : "📄"), el("span", {}, f.name),
+      el("span", {}, f.dir ? icon("folder", "dir") : icon("file")), el("span", {}, f.name),
       el("span", { class: "sz" }, f.dir ? "" : fmtSize(f.size)),
       el("span", { class: "tm" }, f.mtime ? new Date(f.mtime * 1000).toLocaleString("tr-TR") : ""));
     r.addEventListener("click", (e) => {
@@ -255,8 +357,8 @@ function onXfer(m) {
   if (m.state === "start") {
     const bar = el("progress", { max: 100, value: 0 });
     const st = el("span", { class: "muted" }, "başlıyor");
-    const cancel = el("button", { class: "small ghost", onclick: () => send({ t: "cancel", id: m.id }) }, "İptal");
-    r = xferRows[m.id] = { row: el("div", { class: "xfer" }, el("span", {}, m.dir === "up" ? "⬆" : "⬇"),
+    const cancel = el("button", { class: "small ghost", onclick: () => send({ t: "cancel", id: m.id }) }, icon("x"), "İptal");
+    r = xferRows[m.id] = { row: el("div", { class: "xfer" }, el("span", {}, icon(m.dir === "up" ? "arrow-up" : "download")),
       el("span", { title: m.from + " → " + m.to }, m.name), bar, el("span", {}, st, " ", cancel)), bar, st, cancel, dir: m.dir };
     $("#xfers").prepend(r.row);
     return;
@@ -274,3 +376,4 @@ function onXfer(m) {
 }
 
 connect();
+$("#toastClose").addEventListener("click", () => $("#toast").classList.add("hidden"));

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,11 +43,20 @@ type Viewer struct {
 	// arayüz bağlanmadan önce gelen olaylar
 	early [][]byte
 
-	frames   atomic.Int64
-	clipOn   atomic.Bool
-	clipSeq  atomic.Uint32
-	nextXfer atomic.Uint32
-	recv     filexfer.Receiver
+	frames  atomic.Int64
+	clipOn  atomic.Bool
+	clipSeq atomic.Uint32
+	clip    clipState
+	opt     Options
+	perms   proto.Perms
+
+	setMu        sync.Mutex
+	lastScreen   int
+	lastQuality  int
+	settingsSent bool
+	sentFPS      atomic.Int32
+	nextXfer     atomic.Uint32
+	recv         filexfer.Receiver
 
 	waitMu  sync.Mutex
 	waiters map[uint32]chan proto.FileResult
@@ -112,17 +122,27 @@ func (v *Viewer) Run(ctx context.Context) error {
 	defer v.cancel()
 	v.waiters = map[uint32]chan proto.FileResult{}
 	v.xfers = map[uint32]context.CancelFunc{}
-	v.clipOn.Store(true)
+	v.opt = v.Cfg.Opt // görüntüleyici süreci ayarları açılışta zaten diskten okur
+	v.clipOn.Store(!v.opt.NoClipSync)
 
 	err := v.connect()
 	if err != nil {
 		v.toUI(uiMsg{"t": "closed", "reason": err.Error()})
 		return err
 	}
-	go v.clipboardLoop()
+	if v.perms.Clipboard {
+		go v.clipboardLoop()
+	}
+	go v.watchFPS()
+	if v.opt.KeepAwake {
+		go keepAwakeWhile(v.ctx)
+	}
 	err = v.readLoop()
 	reason := "bağlantı kapandı"
-	if err != nil && !errors.Is(err, context.Canceled) {
+	var bye *byeError
+	if errors.As(err, &bye) {
+		reason = bye.reason
+	} else if err != nil && !errors.Is(err, context.Canceled) {
 		reason = "bağlantı kesildi: " + err.Error()
 	}
 	v.toUI(uiMsg{"t": "closed", "reason": reason})
@@ -135,7 +155,7 @@ func (v *Viewer) connect() error {
 		return errors.New("sunucu adresi ayarlanmadı (Ayarlar)")
 	}
 	v.status("Sunucuya bağlanılıyor…")
-	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin}
+	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin, Proxy: cfg.Proxy}
 	h := http.Header{}
 	if cfg.Token != "" {
 		h.Set("Authorization", "Bearer "+cfg.Token)
@@ -177,6 +197,11 @@ func (v *Viewer) connect() error {
 		return err
 	}
 	t, body, _ := proto.Split(m)
+	if t == proto.TAuthResult { // karşı taraf parola sormadan reddetti (IP listesi vb.)
+		var res proto.AuthResult
+		json.Unmarshal(body, &res)
+		return errors.New(firstNonEmpty(res.Error, "karşı taraf bağlantıyı reddetti"))
+	}
 	var chal proto.AuthChallenge
 	if t != proto.TAuthChallenge || json.Unmarshal(body, &chal) != nil {
 		return errors.New("geçersiz kimlik doğrulama isteği")
@@ -210,6 +235,13 @@ func (v *Viewer) connect() error {
 		return errors.New(res.Error)
 	}
 	v.ch = ch
+	v.perms = proto.Perms{Input: true, Clipboard: true, Files: true}
+	if res.Perms != nil {
+		v.perms = *res.Perms
+	}
+	if !v.perms.Clipboard {
+		v.clipOn.Store(false)
+	}
 	if _, ok := cfg.KnownPeers[v.TargetID]; !ok {
 		cfg.Update(func(c *Config) { c.KnownPeers[v.TargetID] = peer.PubKey })
 	}
@@ -217,7 +249,13 @@ func (v *Viewer) connect() error {
 	cfg.AddRecent(v.TargetID, name)
 	home, _ := os.UserHomeDir()
 	v.toUI(uiMsg{"t": "auth", "screens": res.Screens, "service": res.Service, "host": chal.Hostname, "id": v.TargetID,
-		"version": chal.Version, "fingerprint": e2e.Fingerprint(peer.PubKey), "local_home": home})
+		"version": chal.Version, "fingerprint": e2e.Fingerprint(peer.PubKey), "local_home": home,
+		"perms": v.perms, "clip_on": v.clipOn.Load(), "opt": map[string]any{
+			"scale": v.opt.ViewStyle, "scroll": v.opt.ScrollStyle, "quality": v.opt.QualityValue(),
+			"view_only": v.opt.ViewOnly, "hide_cursor": v.opt.HideCursor, "reverse_wheel": v.opt.ReverseWheel,
+			"swap_buttons": v.opt.SwapButtons, "clip_files": !v.opt.NoClipFiles && v.perms.Files && v.perms.Clipboard,
+			"show_stats": v.opt.ShowStats, "lock_after": v.opt.LockAfter, "theme": v.opt.Theme,
+		}})
 	return nil
 }
 
@@ -260,13 +298,20 @@ func (v *Viewer) readLoop() error {
 				if err := v.recv.Data(x, off, data); err != nil {
 					v.recv.Cancel(x)
 					v.sendJSON(proto.TFileCancel, proto.FileCancel{Xfer: x})
-					v.toUI(uiMsg{"t": "xfer", "id": x, "state": "error", "error": err.Error()})
+					if !v.signalEnd(x, err) {
+						v.toUI(uiMsg{"t": "xfer", "id": x, "state": "error", "error": err.Error()})
+					}
 				}
 			}
 		case proto.TInfo:
 			var i proto.Info
 			if json.Unmarshal(body, &i) == nil {
 				v.toUI(uiMsg{"t": "info", "screens": i.Screens, "desktop": i.Desktop})
+			}
+		case proto.TClipFiles:
+			var c proto.ClipFiles
+			if json.Unmarshal(body, &c) == nil && v.clipOn.Load() {
+				go v.pullClip(c)
 			}
 		case proto.TClipText:
 			var c proto.ClipText
@@ -297,6 +342,9 @@ func (v *Viewer) readLoop() error {
 			var e proto.FileEnd
 			if json.Unmarshal(body, &e) == nil {
 				err := v.recv.End(e)
+				if v.signalEnd(e.Xfer, err) {
+					continue
+				}
 				if err != nil {
 					v.toUI(uiMsg{"t": "xfer", "id": e.Xfer, "state": "error", "error": err.Error()})
 				} else {
@@ -304,6 +352,10 @@ func (v *Viewer) readLoop() error {
 				}
 			}
 		case proto.TBye:
+			var b proto.Bye
+			if json.Unmarshal(body, &b) == nil && b.Reason != "" {
+				return &byeError{reason: b.Reason}
+			}
 			return nil
 		}
 	}
@@ -370,6 +422,12 @@ type uiCmd struct {
 
 func (v *Viewer) handleUI(c uiCmd) {
 	switch c.T {
+	case "mouse", "key", "cad":
+		if v.opt.ViewOnly || !v.perms.Input {
+			return
+		}
+	}
+	switch c.T {
 	case "mouse":
 		v.sendJSON(proto.TMouse, proto.Mouse{X: c.X, Y: c.Y, Buttons: c.B, WheelY: c.WY, WheelX: c.WX})
 	case "key":
@@ -377,16 +435,18 @@ func (v *Viewer) handleUI(c uiCmd) {
 	case "ack":
 		v.sendJSON(proto.TFrameAck, proto.FrameAck{Seq: c.Seq})
 	case "settings":
-		v.sendJSON(proto.TSettings, proto.Settings{Screen: c.Screen, Quality: c.Quality, FPS: c.FPS})
+		v.setMu.Lock()
+		v.lastScreen, v.lastQuality, v.settingsSent = c.Screen, c.Quality, true
+		v.setMu.Unlock()
+		v.sendSettings()
 	case "refresh":
 		v.sendJSON(proto.TRefresh, struct{}{})
 	case "cad":
 		v.sendJSON(proto.TCtrlAltDel, struct{}{})
 	case "clipsync":
-		v.clipOn.Store(c.On)
+		v.clipOn.Store(c.On && v.perms.Clipboard)
 	case "close":
-		v.sendJSON(proto.TBye, proto.Bye{})
-		v.cancel()
+		v.Shutdown()
 	case "ls":
 		if c.Side == "remote" {
 			v.sendJSON(proto.TFileList, proto.FileList{Req: c.Req, Path: c.Path})
@@ -419,6 +479,8 @@ func (v *Viewer) handleUI(c uiCmd) {
 		}
 	case "download":
 		v.download(c.Remote, c.Local)
+	case "paste":
+		go v.pasteToRemote()
 	case "upload":
 		go v.upload(c.Local, c.Remote)
 	case "cancel":
@@ -491,18 +553,25 @@ func (v *Viewer) upload(local, remoteDir string) {
 	}
 	remote := remoteDir + sep + name
 	v.toUI(uiMsg{"t": "xfer", "id": id, "state": "start", "dir": "up", "name": name, "from": local, "to": remote})
-	fail := func(e string) { v.toUI(uiMsg{"t": "xfer", "id": id, "state": "error", "error": e}) }
-	st, err := os.Stat(local)
-	if err != nil || st.IsDir() {
-		fail("yalnızca dosyalar gönderilebilir")
+	if err := v.uploadWait(id, local, remote, -1, progressFn(v, id)); err != nil {
+		v.toUI(uiMsg{"t": "xfer", "id": id, "state": "error", "error": err.Error()})
 		return
 	}
+	v.toUI(uiMsg{"t": "xfer", "id": id, "state": "done"})
+}
+
+// uploadWait bir dosyayı uzak yola yükler ve bitene kadar bekler.
+// offset -1: uzakta yarım kalan varsa devam et; 0: baştan yükle.
+func (v *Viewer) uploadWait(id uint32, local, remote string, offset int64, progress func(done, total int64)) error {
+	st, err := os.Stat(local)
+	if err != nil || st.IsDir() {
+		return errors.New("yalnızca dosyalar gönderilebilir")
+	}
 	r := v.request(id, func() error {
-		return v.sendJSON(proto.TFilePut, proto.FilePut{Xfer: id, Path: remote, Size: st.Size(), Offset: -1})
+		return v.sendJSON(proto.TFilePut, proto.FilePut{Xfer: id, Path: remote, Size: st.Size(), Offset: offset})
 	})
 	if !r.OK {
-		fail(r.Error)
-		return
+		return errors.New(r.Error)
 	}
 	ctx, cancel := context.WithCancel(v.ctx)
 	v.xferMu.Lock()
@@ -514,16 +583,78 @@ func (v *Viewer) upload(local, remoteDir string) {
 		delete(v.xfers, id)
 		v.xferMu.Unlock()
 	}()
-	end := filexfer.SendFile(ctx, id, local, r.Offset, v.send, progressFn(v, id))
+	end := filexfer.SendFile(ctx, id, local, r.Offset, v.send, progress)
 	if end.Error != "" {
 		v.sendJSON(proto.TFileCancel, proto.FileCancel{Xfer: id})
-		fail(end.Error)
-		return
+		return errors.New(end.Error)
 	}
 	r = v.request(id, func() error { return v.sendJSON(proto.TFileEnd, end) })
 	if !r.OK {
-		fail(r.Error)
-		return
+		return errors.New(r.Error)
 	}
-	v.toUI(uiMsg{"t": "xfer", "id": id, "state": "done"})
+	return nil
+}
+
+// sendSettings ekran/kalite seçimini ve Ayarlar'daki kare hızını (0 = otomatik) ajana gönderir.
+func (v *Viewer) sendSettings() {
+	v.Cfg.Reload()
+	fps := v.Cfg.FPS
+	if fps < 0 || fps > 30 {
+		fps = 0
+	}
+	v.setMu.Lock()
+	st := proto.Settings{Screen: v.lastScreen, Quality: v.lastQuality, FPS: fps}
+	v.setMu.Unlock()
+	v.sentFPS.Store(int32(fps))
+	v.sendJSON(proto.TSettings, st)
+}
+
+// watchFPS ana pencerede Ayarlar'dan kare hızı değiştirilirse açık oturuma uygular.
+func (v *Viewer) watchFPS() {
+	t := time.NewTicker(3 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-v.ctx.Done():
+			return
+		case <-t.C:
+		}
+		v.setMu.Lock()
+		sent := v.settingsSent
+		v.setMu.Unlock()
+		if !sent {
+			continue
+		}
+		v.Cfg.Reload()
+		if int32(v.Cfg.FPS) != v.sentFPS.Load() {
+			v.sendSettings()
+		}
+	}
+}
+
+// byeError karşı tarafın açıklamalı kapatması (ör. etkinlik zaman aşımı).
+type byeError struct{ reason string }
+
+func (e *byeError) Error() string { return e.reason }
+
+// Shutdown pencere kapatılırken çağrılır: karşı tarafa veda eder (ayar açıksa kilitletir).
+func (v *Viewer) Shutdown() {
+	if v.ch != nil && v.ctx != nil && v.ctx.Err() == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		b, _ := proto.Encode(proto.TBye, proto.Bye{Lock: v.opt.LockAfter})
+		v.ch.Send(ctx, b)
+		cancel()
+	}
+	if v.cancel != nil {
+		v.cancel()
+	}
+}
+
+// keepAwakeWhile bağlam bitene kadar bu bilgisayarın ekranını açık tutar.
+func keepAwakeWhile(ctx context.Context) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	win.KeepAwake(true)
+	<-ctx.Done()
+	win.KeepAwake(false)
 }

@@ -42,12 +42,12 @@ type Transport interface {
 
 // Channel şifreli kanal.
 type Channel struct {
-	t        Transport
-	send     cipherState
-	recv     cipherState
-	wmu      sync.Mutex
-	TH       []byte            // el sıkışma özeti (parola kanıtında kullanılır)
-	PeerKey  ed25519.PublicKey // ajan kimliği (istemci tarafında)
+	t       Transport
+	send    cipherState
+	recv    cipherState
+	wmu     sync.Mutex
+	TH      []byte            // el sıkışma özeti (parola kanıtında kullanılır)
+	PeerKey ed25519.PublicKey // ajan kimliği (istemci tarafında)
 }
 
 type cipherState struct {

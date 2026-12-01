@@ -5,9 +5,12 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,6 +35,8 @@ type SessionOpts struct {
 	Confirm func(in Incoming) bool
 	// OnAuth kimlik doğrulama sonucu (sunucuya bildirmek için).
 	OnAuth func(ok bool, reason string)
+	// Policy bu bilgisayarın güvenlik ayarları (izinler, IP listesi, etkinlik zaman aşımı…).
+	Policy Policy
 }
 
 // RunSession röle bağlantısı üzerinde oturumu yürütür; bitince döner.
@@ -51,6 +56,22 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 		hcancel()
 		report(false, "el sıkışma: "+err.Error())
 		return err
+	}
+	o.Policy.Normalize()
+	// IP beyaz listesi: parola sorulmadan reddet
+	if !o.Policy.IPAllowed(o.In.ClientIP) {
+		ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{Error: "bu IP adresinden (" + o.In.ClientIP + ") bağlantıya izin verilmiyor"}))
+		hcancel()
+		report(false, "IP izinli değil: "+o.In.ClientIP)
+		time.Sleep(300 * time.Millisecond)
+		return ErrDenied
+	}
+	if len(o.Creds) == 0 {
+		ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{Error: "karşı tarafta bu bağlantı türü için parola tanımlı değil"}))
+		hcancel()
+		report(false, "parola tanımlı değil")
+		time.Sleep(300 * time.Millisecond)
+		return ErrDenied
 	}
 	host, _ := os.Hostname()
 	chal := proto.AuthChallenge{ArgonT: e2e.ArgonT, ArgonM: e2e.ArgonM, ArgonP: e2e.ArgonP, Hostname: host, Version: proto.Version}
@@ -96,15 +117,22 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 	report(true, "")
 	log.Printf("oturum başladı: %s (%s) %s", o.In.ClientName, o.In.ClientUser, o.In.ClientIP)
 
-	s := &session{ch: ch, ctx: ctx, cancel: cancel, service: o.Service, input: make(chan func(), 256), spare: make(chan []byte, 2)}
+	s := &session{ch: ch, ctx: ctx, cancel: cancel, service: o.Service, pol: o.Policy, input: make(chan func(), 256), spare: make(chan []byte, 2)}
+	s.lastInput.Store(time.Now().UnixNano())
 	s.quality.Store(70)
-	s.fps.Store(15)
+	s.fps = newFPSCtl()
 	mons := win.Monitors()
-	if err := ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{OK: true, Screens: toScreens(mons), Service: o.Service})); err != nil {
+	perms := &proto.Perms{Input: !o.Policy.NoInput, Clipboard: !o.Policy.NoClipboard, Files: !o.Policy.NoFiles}
+	if err := ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{OK: true, Screens: toScreens(mons), Service: o.Service, Perms: perms})); err != nil {
 		return err
 	}
 	go s.desktopLoop()
-	go s.clipboardLoop()
+	if !o.Policy.NoClipboard {
+		go s.clipboardLoop()
+	}
+	if o.Policy.IdleMinutes > 0 {
+		go s.idleLoop(time.Duration(o.Policy.IdleMinutes) * time.Minute)
+	}
 	err = s.readLoop()
 	log.Printf("oturum bitti: %v", err)
 	return nil
@@ -126,22 +154,27 @@ func toScreens(ms []win.Monitor) []proto.Screen {
 }
 
 type session struct {
-	ch      *e2e.Channel
-	ctx     context.Context
-	cancel  context.CancelFunc
-	service bool
+	ch        *e2e.Channel
+	ctx       context.Context
+	cancel    context.CancelFunc
+	service   bool
+	pol       Policy
+	lastInput atomic.Int64 // son fare/klavye olayı (UnixNano)
 
 	input    chan func() // masaüstü iş parçacığında çalıştırılacak işler
 	inflight atomic.Int32
 	quality  atomic.Int32
-	fps      atomic.Int32
+	fps      *fpsCtl
 	screen   atomic.Int32
 	refresh  atomic.Bool
 
-	clipSeq  atomic.Uint32 // kendi yazdığımız pano sırası (yankıyı önlemek için)
-	recv     filexfer.Receiver
-	xferMu   sync.Mutex
-	xfers    map[uint32]context.CancelFunc
+	clipSeq    atomic.Uint32 // kendi yazdığımız pano sırası (yankıyı önlemek için)
+	clipFileID uint32        // yalnızca clipboardLoop kullanır
+	clipMu     sync.Mutex
+	clipDirs   []string // yapıştırma için açılan geçici klasörler (oturum bitince silinir)
+	recv       filexfer.Receiver
+	xferMu     sync.Mutex
+	xfers      map[uint32]context.CancelFunc
 
 	// yalnızca masaüstü iş parçacığında kullanılır
 	ds    deskState
@@ -172,6 +205,7 @@ func (s *session) do(f func()) {
 func (s *session) readLoop() error {
 	defer s.cancel()
 	defer s.recv.CloseAll()
+	defer s.cleanClipDirs()
 	for {
 		m, err := s.ch.Recv(s.ctx)
 		if err != nil {
@@ -191,20 +225,29 @@ func (s *session) readLoop() error {
 			}
 			continue
 		}
+		if s.denied(t, body) { // güvenlik ayarlarıyla kapatılmış işlem
+			continue
+		}
 		switch t {
 		case proto.TMouse:
 			var ev proto.Mouse
 			if json.Unmarshal(body, &ev) == nil {
+				s.lastInput.Store(time.Now().UnixNano())
 				s.do(func() { s.applyMouse(ev) })
 			}
 		case proto.TKey:
 			var ev proto.Key
 			if json.Unmarshal(body, &ev) == nil {
+				s.lastInput.Store(time.Now().UnixNano())
 				s.do(func() { s.kb.Key(ev.Code, ev.Down) })
 			}
 		case proto.TFrameAck:
 			if s.inflight.Add(-1) < 0 {
 				s.inflight.Store(0)
+			}
+			var a proto.FrameAck
+			if json.Unmarshal(body, &a) == nil {
+				s.fps.onAck(a.Seq)
 			}
 		case proto.TSettings:
 			var st proto.Settings
@@ -212,8 +255,8 @@ func (s *session) readLoop() error {
 				if st.Quality >= 10 && st.Quality <= 95 {
 					s.quality.Store(int32(st.Quality))
 				}
-				if st.FPS >= 1 && st.FPS <= 30 {
-					s.fps.Store(int32(st.FPS))
+				if st.FPS >= 0 && st.FPS <= 30 {
+					s.fps.set(st.FPS) // 0 = bağlantı hızına göre otomatik
 				}
 				if st.Screen >= 0 && int32(st.Screen) != s.screen.Load() {
 					s.screen.Store(int32(st.Screen))
@@ -225,6 +268,26 @@ func (s *session) readLoop() error {
 		case proto.TCtrlAltDel:
 			if err := win.RequestSAS(); err != nil {
 				log.Printf("SendSAS: %v", err)
+			}
+		case proto.TClipPrepare:
+			var c proto.ClipPrepare
+			if json.Unmarshal(body, &c) == nil {
+				res := proto.FileResult{Xfer: c.Req, OK: true}
+				dir, err := s.clipPrepare()
+				if err != nil {
+					res.OK, res.Error = false, err.Error()
+				}
+				res.Path = dir
+				s.sendJSON(proto.TFileResult, res)
+			}
+		case proto.TClipSet:
+			var c proto.ClipSet
+			if json.Unmarshal(body, &c) == nil {
+				res := proto.FileResult{Xfer: c.Req, OK: true}
+				if err := s.clipSet(c); err != nil {
+					res.OK, res.Error = false, err.Error()
+				}
+				s.sendJSON(proto.TFileResult, res)
 			}
 		case proto.TClipText:
 			var c proto.ClipText
@@ -294,7 +357,81 @@ func (s *session) readLoop() error {
 				s.xferMu.Unlock()
 			}
 		case proto.TBye:
+			var b proto.Bye
+			if json.Unmarshal(body, &b) == nil && b.Lock {
+				if err := win.LockWorkStation(); err != nil {
+					log.Printf("kilitleme: %v", err)
+				}
+			}
 			return nil
+		}
+	}
+}
+
+// denied güvenlik ayarlarıyla kapatılmış bir istek geldiyse yanıtlar ve true döner.
+func (s *session) denied(t byte, body []byte) bool {
+	p := s.pol
+	var req uint32
+	var msg string
+	switch t {
+	case proto.TMouse, proto.TKey, proto.TCtrlAltDel:
+		return p.NoInput // sessizce yok say
+	case proto.TClipText:
+		return p.NoClipboard
+	case proto.TClipPrepare, proto.TClipSet:
+		if !p.NoClipboard && !p.NoFiles {
+			return false
+		}
+		var c struct {
+			Req uint32 `json:"req"`
+		}
+		json.Unmarshal(body, &c)
+		req, msg = c.Req, "karşı tarafta dosya kopyalama kapalı"
+	case proto.TFileList:
+		if !p.NoFiles {
+			return false
+		}
+		var r proto.FileList
+		json.Unmarshal(body, &r)
+		s.sendJSON(proto.TFileListResp, proto.FileListResp{Req: r.Req, Path: r.Path, Entries: []proto.FileEntry{}, Error: "karşı tarafta dosya transferi kapalı"})
+		return true
+	case proto.TFileOp, proto.TFilePut, proto.TFileGet, proto.TFileEnd:
+		if !p.NoFiles {
+			return false
+		}
+		var r struct {
+			Req  uint32 `json:"req"`
+			Xfer uint32 `json:"xfer"`
+		}
+		json.Unmarshal(body, &r)
+		req, msg = max(r.Req, r.Xfer), "karşı tarafta dosya transferi kapalı"
+		if t == proto.TFileGet {
+			s.sendJSON(proto.TFileEnd, proto.FileEnd{Xfer: req, Error: msg})
+			return true
+		}
+	default:
+		return false
+	}
+	s.sendJSON(proto.TFileResult, proto.FileResult{Xfer: req, Error: msg})
+	return true
+}
+
+// idleLoop belirtilen süre boyunca fare/klavye etkinliği olmazsa oturumu kapatır.
+func (s *session) idleLoop(limit time.Duration) {
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-t.C:
+		}
+		if time.Since(time.Unix(0, s.lastInput.Load())) > limit {
+			log.Printf("etkinlik olmadığı için oturum kapatıldı (%v)", limit)
+			s.sendJSON(proto.TBye, proto.Bye{Reason: fmt.Sprintf("%d dakika etkinlik olmadığı için bağlantı kapatıldı", int(limit.Minutes()))})
+			time.Sleep(200 * time.Millisecond)
+			s.cancel()
+			return
 		}
 	}
 }
@@ -339,12 +476,98 @@ func (s *session) clipboardLoop() {
 		if seq == s.clipSeq.Load() {
 			continue
 		}
+		// Gezgin'de Ctrl+C ile dosya/klasör kopyalandıysa listesini istemciye bildir;
+		// istemci bunları indirip kendi panosuna koyar (orada Ctrl+V ile yapıştırılır).
+		if win.ClipboardHasFiles() {
+			if s.pol.NoFiles {
+				continue
+			}
+			paths, err := win.ClipboardFiles()
+			if err != nil || len(paths) == 0 {
+				continue
+			}
+			roots, files, total, trunc := filexfer.WalkClip(paths)
+			if len(files) == 0 {
+				continue
+			}
+			s.clipFileID++
+			s.sendJSON(proto.TClipFiles, proto.ClipFiles{ID: s.clipFileID, Roots: roots, Files: files, Total: total, Truncated: trunc})
+			continue
+		}
 		txt, err := win.ClipboardText()
 		if err != nil || txt == "" || len(txt) > 4<<20 {
 			continue
 		}
 		s.sendJSON(proto.TClipText, proto.ClipText{Text: txt})
 	}
+}
+
+// clipRoot yapıştırma için yüklenen dosyaların geçici kök klasörü.
+// Serviste (SYSTEM) yalnızca SYSTEM/Yöneticiler/etkileşimli kullanıcı okuyabilir.
+func (s *session) clipRoot() string {
+	if s.service {
+		return filepath.Join(filepath.Dir(ProgramDataDir()), "Pano")
+	}
+	return filepath.Join(os.TempDir(), "ProgNEXT-pano")
+}
+
+// clipPrepare yeni bir geçici klasör açar (öncekileri temizler).
+func (s *session) clipPrepare() (string, error) {
+	root := s.clipRoot()
+	if s.service {
+		if err := win.MakeSharedDir(root); err != nil {
+			return "", err
+		}
+	} else if err := os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	s.cleanClipDirs()
+	dir := filepath.Join(root, fmt.Sprintf("%d-%x", time.Now().Unix(), e2e.RandomBytes(4)))
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	s.clipMu.Lock()
+	s.clipDirs = append(s.clipDirs, dir)
+	s.clipMu.Unlock()
+	return dir, nil
+}
+
+// cleanClipDirs bu oturumun önceki geçici klasörlerini siler (son yapıştırılan hariç tutulmaz:
+// Gezgin kopyalamayı bitirmiş olur; yeni yapıştırma yeni klasör açar).
+func (s *session) cleanClipDirs() {
+	s.clipMu.Lock()
+	dirs := s.clipDirs
+	s.clipDirs = nil
+	s.clipMu.Unlock()
+	for _, d := range dirs {
+		os.RemoveAll(d)
+	}
+}
+
+func (s *session) clipSet(c proto.ClipSet) error {
+	root := filepath.Clean(s.clipRoot()) + string(filepath.Separator)
+	dir := filepath.Clean(c.Dir)
+	if !strings.HasPrefix(dir+string(filepath.Separator), root) {
+		return fmt.Errorf("geçersiz klasör")
+	}
+	var paths []string
+	for _, r := range c.Roots {
+		if !filexfer.SafeRel(r) {
+			return fmt.Errorf("geçersiz ad: %s", r)
+		}
+		p := filepath.Join(dir, r)
+		if _, err := os.Stat(p); err == nil {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) == 0 {
+		return fmt.Errorf("yapıştırılacak dosya bulunamadı")
+	}
+	if err := win.SetClipboardFiles(paths); err != nil {
+		return err
+	}
+	s.clipSeq.Store(win.ClipboardSeq())
+	return nil
 }
 
 // ---- Masaüstü (yakalama + giriş) iş parçacığı ----
@@ -378,6 +601,10 @@ func (s *session) applyMouse(ev proto.Mouse) {
 func (s *session) desktopLoop() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	if s.pol.KeepAwake {
+		win.KeepAwake(true)
+		defer win.KeepAwake(false)
+	}
 	defer s.cancel()
 
 	jobs := make(chan frameJob, 1)
@@ -410,7 +637,7 @@ func (s *session) desktopLoop() {
 			continue
 		case <-timer.C:
 		}
-		interval := time.Second / time.Duration(max(s.fps.Load(), 1))
+		interval := time.Second / time.Duration(max(s.fps.current(), 1))
 		timer.Reset(interval)
 
 		if ds.dt.Sync() {
@@ -453,8 +680,10 @@ func (s *session) desktopLoop() {
 			resetNext = true
 		}
 		if s.inflight.Load() >= 2 && !resetNext {
+			s.fps.onTick(true)
 			continue
 		}
+		s.fps.onTick(false)
 		pix, err := ds.cap.Capture()
 		if err != nil {
 			reinit = true
@@ -521,6 +750,7 @@ func (s *session) encodeLoop(jobs <-chan frameJob) {
 		lastCX, lastCY = j.cx, j.cy
 		seq++
 		s.inflight.Add(1)
+		s.fps.onSend(seq)
 		if err := s.send(proto.EncodeVideo(seq, j.w, j.h, j.cx, j.cy, tiles)); err != nil {
 			s.cancel()
 			return

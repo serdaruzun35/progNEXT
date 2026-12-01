@@ -23,6 +23,12 @@ type Config struct {
 	PermSalt []byte `json:"perm_salt,omitempty"`
 	PermKey  []byte `json:"perm_key,omitempty"`
 
+	// Gelen bağlantılar için güvenlik ayarları
+	Policy Policy `json:"policy"`
+
+	// Bağlantı için vekil sunucu (socks5://… veya http://…); boşsa doğrudan
+	Proxy string `json:"proxy,omitempty"`
+
 	path string
 	mu   sync.Mutex
 }
@@ -132,13 +138,14 @@ func UserConfigPath() string {
 
 // Status servis tarafından yazılan durum.
 type Status struct {
-	ID      string `json:"id"`
-	Server  string `json:"server"`
-	Online  bool   `json:"online"`
-	Error   string `json:"error,omitempty"`
-	HasPerm bool   `json:"has_perm"`
-	Version string `json:"version"`
-	PID     int    `json:"pid"`
+	ID      string  `json:"id"`
+	Server  string  `json:"server"`
+	Online  bool    `json:"online"`
+	Error   string  `json:"error,omitempty"`
+	HasPerm bool    `json:"has_perm"`
+	Policy  *Policy `json:"policy,omitempty"`
+	Version string  `json:"version"`
+	PID     int     `json:"pid"`
 }
 
 func ReadStatus() (*Status, error) {

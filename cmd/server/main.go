@@ -11,8 +11,8 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"encoding/pem"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"

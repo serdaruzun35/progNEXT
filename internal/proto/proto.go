@@ -25,6 +25,9 @@ const (
 	TCtrlAltDel    byte = 14 // istemci -> ajan
 	TRefresh       byte = 15 // istemci -> ajan (tam kare iste)
 	TClipText      byte = 20 // iki yönlü
+	TClipFiles     byte = 21 // ajan -> istemci: uzakta Ctrl+C ile dosya kopyalandı
+	TClipPrepare   byte = 22 // istemci -> ajan: yapıştırılacak dosyalar için geçici klasör iste
+	TClipSet       byte = 23 // istemci -> ajan: yüklenen dosyaları uzak panoya koy
 	TFileList      byte = 30 // istemci -> ajan
 	TFileListResp  byte = 31 // ajan -> istemci
 	TFileGet       byte = 32 // istemci -> ajan (indirme başlat)
@@ -74,6 +77,14 @@ type AuthResult struct {
 	Error   string   `json:"error,omitempty"`
 	Screens []Screen `json:"screens,omitempty"`
 	Service bool     `json:"service"` // gözetimsiz (servis) modunda mı
+	Perms   *Perms   `json:"perms,omitempty"`
+}
+
+// Perms karşı tarafın bu oturumda izin verdiği işlemler (nil = hepsi; eski ajanlar).
+type Perms struct {
+	Input     bool `json:"input"`
+	Clipboard bool `json:"clipboard"`
+	Files     bool `json:"files"`
 }
 
 type Info struct {
@@ -115,6 +126,32 @@ type FileEntry struct {
 	MTime int64  `json:"mtime"`
 }
 
+// ClipFile panoya kopyalanmış bir öğe (klasörler açılmış, düz liste).
+type ClipFile struct {
+	Rel  string `json:"rel"`  // kök öğeye göre göreli yol ("Rapor\ocak.xlsx")
+	Path string `json:"path"` // kaynaktaki tam yol
+	Dir  bool   `json:"dir,omitempty"`
+	Size int64  `json:"size,omitempty"`
+}
+
+type ClipFiles struct {
+	ID        uint32     `json:"id"`
+	Roots     []string   `json:"roots"` // en üstteki öğelerin adları
+	Files     []ClipFile `json:"files"`
+	Total     int64      `json:"total"`
+	Truncated bool       `json:"truncated,omitempty"`
+}
+
+type ClipPrepare struct {
+	Req uint32 `json:"req"`
+}
+
+type ClipSet struct {
+	Req   uint32   `json:"req"`
+	Dir   string   `json:"dir"`
+	Roots []string `json:"roots"`
+}
+
 type FileList struct {
 	Req  uint32 `json:"req"`
 	Path string `json:"path"`
@@ -152,6 +189,7 @@ type FileResult struct {
 	OK     bool   `json:"ok"`
 	Error  string `json:"error,omitempty"`
 	Offset int64  `json:"offset,omitempty"` // FilePut yanıtı: kaldığı yer
+	Path   string `json:"path,omitempty"`   // ClipPrepare yanıtı: geçici klasör
 }
 
 type FileOp struct {
@@ -167,6 +205,7 @@ type FileCancel struct {
 
 type Bye struct {
 	Reason string `json:"reason,omitempty"`
+	Lock   bool   `json:"lock,omitempty"` // istemci: oturum bitince uzak bilgisayarı kilitle
 }
 
 // Encode bir JSON mesajı çerçeveler.
@@ -259,10 +298,10 @@ func EncodeVideo(seq uint32, sw, sh, cx, cy int, tiles []Tile) []byte {
 }
 
 type VideoHeader struct {
-	Seq        uint32
-	SW, SH     int
-	CX, CY     int
-	TileCount  int
+	Seq       uint32
+	SW, SH    int
+	CX, CY    int
+	TileCount int
 }
 
 func DecodeVideoHeader(body []byte) (VideoHeader, error) {

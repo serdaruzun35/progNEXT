@@ -54,8 +54,22 @@ parmak izini `ProgNEXT.exe`'ye gömer; kullanıcılar hiçbir ayar yapmadan bağ
 1. Gömülü sunucu yoksa `ProgNEXT.exe`'yi çalıştırın → **⚙ Ayarlar**: sunucu adresi (`uzak.firma.com:8443`) ve parmak izi. Parmak izi boş bırakılırsa ilk bağlantıda gösterilir, panelle karşılaştırıp "güven" deyin.
 2. Sol tarafta bu bilgisayarın **ID**'si ve **geçici parolası** görünür (program açıkken geçerli).
 3. Bağlanmak için sağda uzak ID + parola → **Bağlan**. Her bağlantı ayrı pencerede açılır.
-   Araç çubuğu: ekran seçimi, kalite, fps, sığdır/gerçek boyut, Ctrl+Alt+Del, pano eşitleme, **Dosyalar** (iki bölmeli, kaldığı yerden devam eden aktarım).
+   Araç çubuğu: ekran seçimi, kalite, sığdır/gerçek boyut, Ctrl+Alt+Del, pano eşitleme, **Dosyalar** (iki bölmeli, kaldığı yerden devam eden aktarım).
+   **Kare hızı** ana penceredeki ⚙ Ayarlar'dadır; varsayılan **Otomatik**: bağlantı hızına göre 2–30 kare/sn arasında
+   kendini ayarlar (yavaş hatta düşer, hızlı hatta yükselir). İsteyen sabit bir değer (5–30) seçebilir.
+   **Ctrl+C / Ctrl+V ile dosya kopyalama** (pano eşitleme açıkken, klasörler dahil):
+   - Bu bilgisayarda Gezgin'de Ctrl+C → uzak ekran penceresinde Ctrl+V: dosyalar önce uzağa aktarılır, sonra uzak Gezgin'e yapıştırılır (ilerleme altta görünür).
+   - Uzak ekranda Ctrl+C → dosyalar bu bilgisayara indirilip panoya konur → burada Gezgin'de Ctrl+V. Kendiliğinden indirme sınırı 2 GB; daha büyükler için Dosyalar paneli.
 4. Ayarlar'dan panel kullanıcısıyla giriş yapılırsa **Adres defteri** sekmesinde cihazlar ve çevrimiçi durumları listelenir.
+
+### Ayarlar (RustDesk düzeni)
+Ana pencere → **Ayarlar**: Genel, Güvenlik, Ağ, Görüntüle, Hesap, Yazıcı, Hakkında. Çalışanlar:
+- **Genel:** servis başlat/durdur, tema (açık/koyu/sisteme uy), uyarlanabilir kare hızı, güncelleme denetimi, otomatik güncelleme, pano eşitleme varsayılanı, giden oturumda ekranı açık tut, gelen bağlantıda onay.
+- **Güvenlik** (bu bilgisayara gelen bağlantılar; gözetimsiz serviste yönetici izniyle kaydedilir): klavye-fare / pano / dosya izinleri, parola modu (tek seferlik / kalıcı / ikisi), tek seferlik parola uzunluğu ve sayısal parola, kalıcı parola oluşturma, IP beyaz listesi (IP veya CIDR), etkinlik yoksa oturumu kapatma, gelen oturumda ekranı açık tutma.
+- **Ağ:** ID/Relay sunucusu ve parmak izi, Socks5/HTTP vekil sunucu.
+- **Görüntüle:** varsayılan ölçek, kaydırma stili (otomatik / çubuk / kenar), kalite (İyi / Dengeli / Tepki / Özel), kare hızı, görünüm modu, uzak imleç, kalite monitörü, dosya kopyala-yapıştır, bağlantıdan sonra kilitle, ters tekerlek, sol-sağ tuş değiştirme.
+- **Hesap:** sunucu hesabı (adres defteri). **Hakkında:** sürüm, ID, sunucu.
+Henüz olmayan seçenekler menüde "Yakında" etiketiyle devre dışı görünür (P2P, kodlayıcılar, ses, kayıt, yazıcı, 2FA, ID değiştirme vb.).
 
 ## 3. Gözetimsiz erişim (kimse başında değilken)
 `ProgNEXT.exe` → **Gözetimsiz erişim → Kur…** → kalıcı parola → UAC onayı.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -114,9 +115,10 @@ func runAgentService(ctx context.Context) {
 	write := func(online bool, e error) {
 		// kalıcı parola başka süreçten değişmiş olabilir
 		if c2, err := agent.LoadConfig(agent.ServiceConfigPath()); err == nil {
-			cfg.PermKey, cfg.PermSalt = c2.PermKey, c2.PermSalt
+			cfg.PermKey, cfg.PermSalt, cfg.Policy = c2.PermKey, c2.PermSalt, c2.Policy
 		}
-		st := agent.Status{ID: cfg.ID, Server: cfg.Server, Online: online, HasPerm: len(cfg.PermKey) > 0}
+		pol := cfg.Policy
+		st := agent.Status{ID: cfg.ID, Server: cfg.Server, Online: online, HasPerm: len(cfg.PermKey) > 0, Policy: &pol}
 		if e != nil {
 			st.Error = e.Error()
 		}
@@ -167,7 +169,7 @@ func serviceSelfUpdate(ctx context.Context) error {
 	if err != nil || cfg.Server == "" {
 		return err
 	}
-	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin}
+	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin, Proxy: cfg.Proxy}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	m, newer, err := update.Check(cctx, srv)
 	cancel()
@@ -314,6 +316,7 @@ func runService(args []string) {
 	server := fs.String("server", "", "sunucu adresi host:port")
 	pin := fs.String("pin", "", "sunucu sertifika parmak izi")
 	passfile := fs.String("passfile", "", "kalıcı parolanın bulunduğu geçici dosya (okunduktan sonra silinir)")
+	polfile := fs.String("file", "", "policy: güvenlik ayarlarının bulunduğu geçici JSON (okunduktan sonra silinir)")
 	password := fs.String("password", "", "kalıcı parola (komut satırından; tavsiye edilmez)")
 	all := fs.Bool("tumu", false, "uninstall: ayarları, cihaz kimliğini, program dosyalarını ve kayıt defteri ayarını da sil")
 	fs.BoolVar(all, "all", false, "--tumu ile aynı")
@@ -437,6 +440,43 @@ func runService(args []string) {
 		if err := serviceSelfUpdate(context.Background()); err != nil {
 			fail("güncelleme: %v", err)
 		}
+	case "policy":
+		// Ayarlar → Güvenlik (gözetimsiz servis): yönetici olarak çalıştırılır
+		b, err := os.ReadFile(*polfile)
+		os.Remove(*polfile)
+		if err != nil {
+			fail("ayar dosyası okunamadı: %v", err)
+		}
+		var in struct {
+			Policy agent.Policy `json:"policy"`
+			Proxy  string       `json:"proxy"`
+		}
+		if err := json.Unmarshal(b, &in); err != nil {
+			fail("ayar dosyası bozuk: %v", err)
+		}
+		if err := netx.ValidProxy(in.Proxy); err != nil {
+			fail("%v", err)
+		}
+		in.Policy.Normalize()
+		cfg, err := agent.LoadConfig(agent.ServiceConfigPath())
+		if err != nil {
+			fail("ayar dosyası: %v", err)
+		}
+		cfg.Policy, cfg.Proxy = in.Policy, in.Proxy
+		if err := cfg.Save(); err != nil {
+			fail("ayar kaydedilemedi: %v", err)
+		}
+		s.Restart() // durum dosyası ve vekil ayarı hemen yenilensin
+		log.Printf("güvenlik ayarları güncellendi")
+	case "start":
+		if err := s.Start(); err != nil {
+			fail("servis başlatılamadı: %v", err)
+		}
+	case "stop":
+		if err := s.Stop(); err != nil {
+			fail("servis durdurulamadı: %v", err)
+		}
+		agent.WriteStatus(agent.Status{Error: "servis durduruldu"})
 	case "set-server":
 		cfg, err := agent.LoadConfig(agent.ServiceConfigPath())
 		if err != nil {
