@@ -184,6 +184,20 @@ func (db *DB) UpdateDevice(id, alias, group, note string, blocked bool) error {
 	return err
 }
 
+// ChangeDeviceID cihazın ID'sini değiştirir; bağlantı kayıtları yeni ID'ye taşınır.
+func (db *DB) ChangeDeviceID(oldID, newID string) error {
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM devices WHERE id=?`, newID).Scan(&n)
+	if n > 0 {
+		return errors.New("bu ID başka bir cihaz tarafından kullanılıyor")
+	}
+	if _, err := db.Exec(`UPDATE devices SET id=? WHERE id=?`, newID, oldID); err != nil {
+		return err
+	}
+	db.Exec(`UPDATE conn_log SET target_id=? WHERE target_id=?`, newID, oldID)
+	return nil
+}
+
 func (db *DB) DeleteDevice(id string) error {
 	_, err := db.Exec(`DELETE FROM devices WHERE id=?`, id)
 	return err

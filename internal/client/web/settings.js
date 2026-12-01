@@ -73,8 +73,16 @@
         card("Donanımsal Codec", check("Donanımsal codec aktif et", false, null, { soon: true })),
         card("Ses Giriş Aygıtı", h("label", { class: "srow dis" }, h("select", { class: "fullsel", disabled: "" }, h("option", {}, "Sistem Sesi")), soonTag())),
         card("Kaydediliyor",
-          check("Gelen oturumları otomatik olarak kaydet", false, null, { soon: true }),
-          check("Giden oturumları otomatik olarak kaydet", false, null, { soon: true })),
+          check("Gelen oturumları otomatik olarak kaydet", S.pol.record_incoming, v => setPolNow("record_incoming", v)),
+          check("Giden oturumları otomatik olarak kaydet", o.record_outgoing, v => setOpt("record_outgoing", v)),
+          h("table", { class: "kv" },
+            h("tr", {}, h("td", {}, "Gelen:"), h("td", {}, h("a", { href: "#", class: "plink", onclick: (e) => { e.preventDefault(); api("POST", "prefs/open", { which: "in" }); } }, P.record_in_dir))),
+            h("tr", {}, h("td", {}, "Giden:"), h("td", {}, h("a", { href: "#", class: "plink", onclick: (e) => { e.preventDefault(); api("POST", "prefs/open", { which: "out" }); } }, P.record_out_dir)),
+              h("td", {}, button("Değiştir", () => {
+                const v = prompt("Giden oturum kayıtlarının klasörü (boş bırakılırsa Videolar\\ProgNEXT):", o.record_dir || P.record_out_dir);
+                if (v !== null) { setOpt("record_dir", v.trim()); setTimeout(load, 300); }
+              }, "primary")))),
+          h("p", { class: "muted small-text" }, "Kayıtlar AVI (MJPEG) videodur; Filmler ve TV, Windows Media Player veya VLC ile açılır. Uzak ekrandaki kırmızı düğmeyle de kayıt başlatılabilir.")),
         card("Diğer",
           check("Çoklu sekmeleri kapatmadan önce onayla", false, null, { soon: true }),
           check("Uyarlanabilir Bit Hızı (kare hızını bağlantı hızına göre ayarla)", P.fps === 0, v => { P.fps = v ? 0 : 15; saveClient({ fps: P.fps }); render(); }),
@@ -121,9 +129,9 @@
           check("Kamerayı etkinleştir", false, null, { soon: true }),
           check("Terminali etkinleştir", false, null, { soon: true }),
           check("TCP Tüneline izin ver", false, null, { soon: true }),
-          check("Uzaktan yeniden başlatmayı aktif et", false, null, { soon: true }),
-          check("Kayıt Oturumunu Aktif Et", false, null, { soon: true }),
-          check("Kullanıcı girişini engellemeyi etkinleştir", false, null, { soon: true }),
+          perm("Uzaktan yeniden başlatmayı aktif et", "no_restart"),
+          perm("Kayıt Oturumunu Aktif Et", "no_record"),
+          perm("Kullanıcı girişini engellemeyi etkinleştir", "no_block"),
           check("Gizlilik modunu etkinleştir", false, null, { soon: true }),
           check("Uzaktan yapılandırma değişikliğini etkinleştir", false, null, { soon: true })),
         card("Parola",
@@ -143,8 +151,9 @@
           h("div", { class: "indent" }, check("Sayısal tek seferlik parola", p.temp_numeric, v => setPol("temp_numeric", v))),
           h("div", { class: "row" }, button(S.prefs.has_perm ? "Kalıcı parolayı değiştir" : "Kalıcı parola oluştur", () => { hide(); askPass("permpass", S.prefs.has_perm ? "Kalıcı parolayı değiştir" : "Kalıcı parola oluştur"); }, "primary"),
             S.prefs.has_perm ? h("span", { class: "muted small-text" }, "Kalıcı parola tanımlı") : h("span", { class: "muted small-text" }, "Kalıcı parola yok"))),
-        card("2FA", check("İki faktörlü kimlik doğrulamayı etkinleştir", false, null, { soon: true })),
-        card("Kimlik", button("ID Değiştir", null, "primary", true)),
+        card("2FA", ...twoFA()),
+        card("Kimlik", h("div", { class: "row" }, h("span", { class: "grow" }, "Bu bilgisayarın ID'si: ", h("b", { class: "mono" }, S.prefs.id || "—")),
+          button("ID Değiştir", changeID, "primary"))),
         card("Güvenlik",
           check("RDP oturum paylaşımını etkinleştir", false, null, { soon: true }),
           check("Yerel Ağ Keşfine İzin Verme", false, null, { soon: true }),
@@ -259,6 +268,54 @@
   };
 
   let pinInp;
+
+  // Gelen oturum kaydı gibi Genel'deki politika seçenekleri hemen kaydedilir
+  function setPolNow(k, v) { S.pol[k] = v; savePolicy(); }
+
+  async function changeID() {
+    const v = prompt("Yeni ID (6-16 karakter; harf, rakam, _ ve -):", S.prefs.id || "");
+    if (v === null || !v.trim() || v.trim() === S.prefs.id) return;
+    try {
+      const r = await api("POST", "prefs/changeid", { id: v.trim() });
+      flash(r.elevated ? "Yönetici izni penceresini onaylayın; ID servise uygulanacak." : "ID değiştirildi: " + r.id);
+      setTimeout(() => { load(); refresh(); }, r.elevated ? 5000 : 500);
+    } catch (e) { flash(e.message, true); }
+  }
+
+  // İki faktörlü doğrulama kurulumu: QR → uygulamadaki kodu doğrula → aç
+  function twoFA() {
+    const on = S.pol.two_fa;
+    if (on && !S.setup2fa) {
+      return [h("div", { class: "row" }, h("span", { class: "grow" }, icon("shield-check"), " İki faktörlü doğrulama ", h("b", {}, "açık"),
+        h("span", { class: "muted small-text" }, " — bağlanan kişi parolaya ek olarak doğrulama uygulamasındaki kodu girer.")),
+        button("Kapat", async () => {
+          if (!confirm("İki faktörlü doğrulama kapatılsın mı?")) return;
+          try { const r = await api("POST", "prefs/2fa/set", { enable: false }); flash(r.elevated ? "Yönetici izni penceresini onaylayın." : "2FA kapatıldı"); setTimeout(load, r.elevated ? 5000 : 300); }
+          catch (e) { flash(e.message, true); }
+        }, "ghost"))];
+    }
+    if (!S.setup2fa) {
+      return [check("İki faktörlü kimlik doğrulamayı etkinleştir", false, async () => {
+        try { S.setup2fa = await api("POST", "prefs/2fa/new"); render(); } catch (e) { flash(e.message, true); }
+      })];
+    }
+    const code = h("input", { inputmode: "numeric", maxlength: 7, placeholder: "123456", class: "mono code6" });
+    return [h("div", { class: "twofa" },
+      h("img", { src: S.setup2fa.qr, width: 180, height: 180, alt: "QR kodu" }),
+      h("div", {},
+        h("p", {}, "1. Telefonunuzdaki doğrulama uygulamasıyla (Google / Microsoft Authenticator vb.) QR kodunu okutun."),
+        h("p", { class: "muted small-text" }, "QR okutulamıyorsa anahtarı elle girin:"),
+        h("code", { class: "mono fp-small" }, S.setup2fa.secret.match(/.{1,4}/g).join(" ")),
+        h("p", {}, "2. Uygulamanın gösterdiği 6 haneli kodu girin:"),
+        h("div", { class: "row" }, code, button("Doğrula ve aç", async () => {
+          try {
+            const r = await api("POST", "prefs/2fa/set", { enable: true, code: code.value.replace(/\s/g, "") });
+            S.setup2fa = null;
+            flash(r.elevated ? "Yönetici izni penceresini onaylayın; 2FA servise uygulanacak." : "İki faktörlü doğrulama açıldı");
+            setTimeout(load, r.elevated ? 5000 : 300);
+          } catch (e) { flash(e.message, true); }
+        }, "primary"), button("Vazgeç", () => { S.setup2fa = null; render(); }, "ghost"))))];
+  }
   async function saveServer(server, pin) {
     try {
       const r = await api("POST", "settings", { server, pin });

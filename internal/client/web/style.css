@@ -278,3 +278,18 @@ table.kv td:first-child { color: var(--muted); }
 .smsg.on { opacity: 1; transform: none; }
 .smsg.bad { background: var(--bad); }
 @media (max-width: 700px) { .settings { grid-template-columns: 64px 1fr; } .snav button { font-size: 0; justify-content: center; } .snav-title, .snav .back { font-size: 0; } .polbar { left: 64px; } }
+
+/* ---- Kayıt / girişi engelleme / yeniden başlatma ---- */
+.c-red { --c: #ef4444; } .c-pink { --c: #ec4899; } .c-sky { --c: #0ea5e9; }
+:root[data-theme="light"] .c-red { --c: #dc2626; } :root[data-theme="light"] .c-pink { --c: #db2777; } :root[data-theme="light"] .c-sky { --c: #0284c7; }
+.tb.on { background: color-mix(in srgb, var(--c) 45%, transparent); }
+#recBtn.on .ic { animation: recblink 1s steps(2, start) infinite; }
+@keyframes recblink { to { opacity: .25; } }
+.ov2fa { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ov2fa label { color: #e6e9ef; margin: 0; }
+.ov2fa input { width: 180px; text-align: center; font: 600 22px "Cascadia Mono", Consolas, monospace; letter-spacing: .15em; }
+.twofa { display: flex; gap: 16px; align-items: flex-start; }
+.twofa img { border-radius: 8px; background: #fff; padding: 6px; flex: none; }
+.twofa p { margin: 0 0 6px; }
+.code6 { width: 120px; font-size: 18px; letter-spacing: .12em; text-align: center; }
+a.plink { color: var(--accent); }

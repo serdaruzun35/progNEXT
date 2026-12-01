@@ -24,6 +24,10 @@ const (
 	TFrameAck      byte = 13 // istemci -> ajan
 	TCtrlAltDel    byte = 14 // istemci -> ajan
 	TRefresh       byte = 15 // istemci -> ajan (tam kare iste)
+	TBlockInput    byte = 16 // istemci -> ajan: uzak kullanıcının klavye/faresini engelle/aç
+	TRestart       byte = 17 // istemci -> ajan: uzak bilgisayarı yeniden başlat
+	TAuth2FA       byte = 18 // ajan -> istemci: iki faktörlü doğrulama kodu iste
+	TAuth2FACode   byte = 19 // istemci -> ajan: 6 haneli kod
 	TClipText      byte = 20 // iki yönlü
 	TClipFiles     byte = 21 // ajan -> istemci: uzakta Ctrl+C ile dosya kopyalandı
 	TClipPrepare   byte = 22 // istemci -> ajan: yapıştırılacak dosyalar için geçici klasör iste
@@ -37,6 +41,7 @@ const (
 	TFileOp        byte = 37 // istemci -> ajan (mkdir, delete, rename)
 	TFileCancel    byte = 38 // iki yönlü
 	TInfo          byte = 40 // ajan -> istemci (ekranlar vb.)
+	TStatus        byte = 41 // ajan -> istemci: oturum durumu (giriş engeli vb.)
 	TBye           byte = 50 // iki yönlü
 
 	// İkili gövdeli
@@ -82,9 +87,26 @@ type AuthResult struct {
 
 // Perms karşı tarafın bu oturumda izin verdiği işlemler (nil = hepsi; eski ajanlar).
 type Perms struct {
-	Input     bool `json:"input"`
-	Clipboard bool `json:"clipboard"`
-	Files     bool `json:"files"`
+	Input      bool `json:"input"`
+	Clipboard  bool `json:"clipboard"`
+	Files      bool `json:"files"`
+	Restart    bool `json:"restart"`
+	Record     bool `json:"record"`
+	BlockInput bool `json:"block_input"`
+}
+
+type BlockInput struct {
+	On bool `json:"on"`
+}
+
+// Status oturum sırasında ajandan gelen durum bildirimi.
+type Status struct {
+	BlockInput bool   `json:"block_input"`
+	Error      string `json:"error,omitempty"`
+}
+
+type Auth2FACode struct {
+	Code string `json:"code"`
 }
 
 type Info struct {
@@ -204,8 +226,9 @@ type FileCancel struct {
 }
 
 type Bye struct {
-	Reason string `json:"reason,omitempty"`
-	Lock   bool   `json:"lock,omitempty"` // istemci: oturum bitince uzak bilgisayarı kilitle
+	Reason  string `json:"reason,omitempty"`
+	Lock    bool   `json:"lock,omitempty"`    // istemci: oturum bitince uzak bilgisayarı kilitle
+	Restart bool   `json:"restart,omitempty"` // ajan: bilgisayar yeniden başlatılıyor
 }
 
 // Encode bir JSON mesajı çerçeveler.

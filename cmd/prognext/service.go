@@ -316,6 +316,7 @@ func runService(args []string) {
 	server := fs.String("server", "", "sunucu adresi host:port")
 	pin := fs.String("pin", "", "sunucu sertifika parmak izi")
 	passfile := fs.String("passfile", "", "kalıcı parolanın bulunduğu geçici dosya (okunduktan sonra silinir)")
+	newID := fs.String("id", "", "change-id: yeni ID")
 	polfile := fs.String("file", "", "policy: güvenlik ayarlarının bulunduğu geçici JSON (okunduktan sonra silinir)")
 	password := fs.String("password", "", "kalıcı parola (komut satırından; tavsiye edilmez)")
 	all := fs.Bool("tumu", false, "uninstall: ayarları, cihaz kimliğini, program dosyalarını ve kayıt defteri ayarını da sil")
@@ -448,8 +449,10 @@ func runService(args []string) {
 			fail("ayar dosyası okunamadı: %v", err)
 		}
 		var in struct {
-			Policy agent.Policy `json:"policy"`
-			Proxy  string       `json:"proxy"`
+			Policy     agent.Policy `json:"policy"`
+			Proxy      string       `json:"proxy"`
+			SetTOTP    bool         `json:"set_totp"`
+			TOTPSecret string       `json:"totp_secret"`
 		}
 		if err := json.Unmarshal(b, &in); err != nil {
 			fail("ayar dosyası bozuk: %v", err)
@@ -462,12 +465,27 @@ func runService(args []string) {
 		if err != nil {
 			fail("ayar dosyası: %v", err)
 		}
+		if !in.SetTOTP { // 2FA sırrı yalnızca 2FA ekranından değişir
+			in.Policy.TwoFA = cfg.Policy.TwoFA
+		} else {
+			cfg.TOTPSecret = in.TOTPSecret
+		}
 		cfg.Policy, cfg.Proxy = in.Policy, in.Proxy
 		if err := cfg.Save(); err != nil {
 			fail("ayar kaydedilemedi: %v", err)
 		}
 		s.Restart() // durum dosyası ve vekil ayarı hemen yenilensin
 		log.Printf("güvenlik ayarları güncellendi")
+	case "change-id":
+		cfg, err := agent.LoadConfig(agent.ServiceConfigPath())
+		if err != nil {
+			fail("ayar dosyası: %v", err)
+		}
+		if err := agent.ChangeID(context.Background(), cfg, true, *newID); err != nil {
+			fail("ID değiştirilemedi: %v", err)
+		}
+		s.Restart()
+		log.Printf("ID değiştirildi: %s", cfg.ID)
 	case "start":
 		if err := s.Start(); err != nil {
 			fail("servis başlatılamadı: %v", err)

@@ -23,6 +23,7 @@ import (
 	"prognext/internal/filexfer"
 	"prognext/internal/netx"
 	"prognext/internal/proto"
+	"prognext/internal/rec"
 	"prognext/internal/srvproto"
 	"prognext/internal/win"
 )
@@ -48,6 +49,10 @@ type Viewer struct {
 	clipSeq atomic.Uint32
 	clip    clipState
 	opt     Options
+	parent  context.Context
+	code2fa chan string
+	recMu   sync.Mutex
+	rec     *rec.Recorder
 	perms   proto.Perms
 
 	setMu        sync.Mutex
@@ -118,6 +123,11 @@ func (v *Viewer) status(s string) { v.toUI(uiMsg{"t": "status", "text": s}) }
 
 // Run bağlantıyı kurar ve oturum bitene kadar bekler.
 func (v *Viewer) Run(ctx context.Context) error {
+	if v.parent == nil {
+		v.parent = ctx
+	}
+	v.code2fa = make(chan string, 1)
+	v.ch = nil
 	v.ctx, v.cancel = context.WithCancel(ctx)
 	defer v.cancel()
 	v.waiters = map[uint32]chan proto.FileResult{}
@@ -137,15 +147,20 @@ func (v *Viewer) Run(ctx context.Context) error {
 	if v.opt.KeepAwake {
 		go keepAwakeWhile(v.ctx)
 	}
+	if v.opt.RecordOutgoing && v.perms.Record {
+		v.startRecording()
+	}
 	err = v.readLoop()
+	v.stopRecording()
 	reason := "bağlantı kapandı"
+	restarting := false
 	var bye *byeError
 	if errors.As(err, &bye) {
-		reason = bye.reason
+		reason, restarting = bye.reason, bye.restart
 	} else if err != nil && !errors.Is(err, context.Canceled) {
 		reason = "bağlantı kesildi: " + err.Error()
 	}
-	v.toUI(uiMsg{"t": "closed", "reason": reason})
+	v.toUI(uiMsg{"t": "closed", "reason": reason, "restarting": restarting})
 	return nil
 }
 
@@ -227,6 +242,25 @@ func (v *Viewer) connect() error {
 		return err
 	}
 	t, body, _ = proto.Split(m)
+	if t == proto.TAuth2FA { // karşı tarafta iki faktörlü doğrulama açık
+		v.toUI(uiMsg{"t": "need2fa"})
+		var code string
+		select {
+		case code = <-v.code2fa:
+		case <-time.After(3 * time.Minute):
+			return errors.New("iki faktörlü doğrulama kodu girilmedi")
+		case <-v.ctx.Done():
+			return v.ctx.Err()
+		}
+		v.status("Kod doğrulanıyor…")
+		if err := ch.Send(v.ctx, proto.MustEncode(proto.TAuth2FACode, proto.Auth2FACode{Code: code})); err != nil {
+			return err
+		}
+		if m, err = ch.Recv(v.ctx); err != nil {
+			return err
+		}
+		t, body, _ = proto.Split(m)
+	}
 	var res proto.AuthResult
 	if t != proto.TAuthResult || json.Unmarshal(body, &res) != nil {
 		return errors.New("geçersiz yanıt")
@@ -287,6 +321,9 @@ func (v *Viewer) readLoop() error {
 		}
 		switch t {
 		case proto.TVideo:
+			if r := v.recorder(); r != nil {
+				recordTiles(r, body)
+			}
 			if err := v.toUIBinary(m); err != nil {
 				// arayüz yoksa kareyi onayla ki akış durmasın
 				hdr, _ := proto.DecodeVideoHeader(body)
@@ -351,10 +388,15 @@ func (v *Viewer) readLoop() error {
 					v.toUI(uiMsg{"t": "xfer", "id": e.Xfer, "state": "done"})
 				}
 			}
+		case proto.TStatus:
+			var st proto.Status
+			if json.Unmarshal(body, &st) == nil {
+				v.toUI(uiMsg{"t": "rstatus", "block_input": st.BlockInput, "error": st.Error})
+			}
 		case proto.TBye:
 			var b proto.Bye
 			if json.Unmarshal(body, &b) == nil && b.Reason != "" {
-				return &byeError{reason: b.Reason}
+				return &byeError{reason: b.Reason, restart: b.Restart}
 			}
 			return nil
 		}
@@ -479,6 +521,29 @@ func (v *Viewer) handleUI(c uiCmd) {
 		}
 	case "download":
 		v.download(c.Remote, c.Local)
+	case "code2fa":
+		select {
+		case v.code2fa <- c.Code:
+		default:
+		}
+	case "blockinput":
+		if v.perms.BlockInput && !v.opt.ViewOnly {
+			v.sendJSON(proto.TBlockInput, proto.BlockInput{On: c.On})
+		}
+	case "restart":
+		if v.perms.Restart {
+			v.sendJSON(proto.TRestart, struct{}{})
+		}
+	case "record":
+		if c.On && v.perms.Record {
+			v.startRecording()
+		} else {
+			v.stopRecording()
+		}
+	case "reconnect":
+		if v.ctx == nil || v.ctx.Err() != nil {
+			go v.Run(v.parent)
+		}
 	case "paste":
 		go v.pasteToRemote()
 	case "upload":
@@ -632,8 +697,11 @@ func (v *Viewer) watchFPS() {
 	}
 }
 
-// byeError karşı tarafın açıklamalı kapatması (ör. etkinlik zaman aşımı).
-type byeError struct{ reason string }
+// byeError karşı tarafın açıklamalı kapatması (ör. etkinlik zaman aşımı, yeniden başlatma).
+type byeError struct {
+	reason  string
+	restart bool
+}
 
 func (e *byeError) Error() string { return e.reason }
 

@@ -35,7 +35,8 @@ function connect() {
     switch (m.t) {
       case "status": overlay(m.text); break;
       case "auth":
-        connected = true; overlay("");
+        connected = true; closed = false; overlay(""); stopAutoReconnect();
+        $("#ov2fa").classList.add("hidden"); $("#ovReconnect").classList.add("hidden");
         $("#title").textContent = (m.host || "") + "  ·  " + fmtId(m.id);
         setTitle("ProgNEXT – " + (m.host || m.id));
         setScreens(m.screens);
@@ -51,8 +52,26 @@ function connect() {
         break;
       case "closed":
         closed = true; connected = false;
+        $("#ov2fa").classList.add("hidden");
         overlay(m.reason || "Bağlantı kapandı", false, true);
+        $("#ovReconnect").classList.remove("hidden");
         $("#title").textContent = "Bağlantı yok";
+        setRec(false);
+        if (m.restarting) autoReconnect(); else stopAutoReconnect();
+        break;
+      case "need2fa":
+        overlay("Karşı tarafta iki faktörlü doğrulama açık. Doğrulama uygulamasındaki 6 haneli kodu girin.", false);
+        $("#ov2fa").classList.remove("hidden");
+        $("#code2fa").value = ""; $("#code2fa").focus();
+        break;
+      case "rec": setRec(m.on); break;
+      case "rstatus":
+        blocked = !!m.block_input;
+        $("#blockBtn").classList.toggle("on", blocked);
+        $("#blockBtn").dataset.tip = blocked ? "Kullanıcı girişi engelli" : "Kullanıcı girişini engelle";
+        $("#blockBtn").dataset.tipsub = "Uzak bilgisayardaki kişinin klavye ve faresini kilitler. Tıklayın: " + (blocked ? "kaldır" : "engelle");
+        refreshTip($("#blockBtn"));
+        if (m.error) onClipToast({ state: "error", text: m.error });
         break;
       case "filelist": onFileList(m); break;
       case "fileop": onFileOp(m); break;
@@ -139,6 +158,9 @@ function applyOptions(o, p, clipStart) {
   $("#cadBtn").classList.toggle("hidden", viewOnly());
   $("#clipBtn").classList.toggle("hidden", !p.clipboard);
   $("#filesBtn").classList.toggle("hidden", !p.files);
+  $("#recBtn").classList.toggle("hidden", p.record === false);
+  $("#blockBtn").classList.toggle("hidden", !p.block_input || viewOnly());
+  $("#restartBtn").classList.toggle("hidden", !p.restart);
   canvas.style.cursor = viewOnly() ? "default" : "";
   if (viewOnly()) $("#title").textContent += o.view_only ? "  ·  Görünüm modu" : "  ·  Karşı taraf kontrole izin vermiyor";
   clipOn = clipStart;
@@ -377,3 +399,44 @@ function onXfer(m) {
 
 connect();
 $("#toastClose").addEventListener("click", () => $("#toast").classList.add("hidden"));
+
+// ---- Kayıt, girişi engelleme, yeniden başlatma, 2FA, yeniden bağlanma ----
+let recording = false, blocked = false, reconTimer = null, reconTries = 0;
+function setRec(on) {
+  recording = !!on;
+  $("#recBtn").classList.toggle("on", recording);
+  $("#recBtn").dataset.tip = recording ? "Kaydediliyor" : "Oturumu kaydet";
+  $("#recBtn").dataset.tipsub = "Uzak ekranı video (AVI) olarak kaydeder. Tıklayın: " + (recording ? "durdur" : "başlat");
+  refreshTip($("#recBtn"));
+}
+$("#recBtn").addEventListener("click", () => send({ t: "record", on: !recording }));
+$("#blockBtn").addEventListener("click", () => send({ t: "blockinput", on: !blocked }));
+$("#restartBtn").addEventListener("click", () => {
+  if (confirm("Uzak bilgisayar şimdi yeniden başlatılsın mı?\n\nKaydedilmemiş işler kaybolabilir. Bilgisayar açıldığında kendiliğinden yeniden bağlanılır.")) send({ t: "restart" });
+});
+$("#ov2fa").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const c = $("#code2fa").value.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c)) { $("#code2fa").focus(); return; }
+  $("#ov2fa").classList.add("hidden");
+  overlay("Kod doğrulanıyor…");
+  send({ t: "code2fa", code: c });
+});
+$("#ovReconnect").addEventListener("click", () => { stopAutoReconnect(); reconnectNow(); });
+function reconnectNow() {
+  $("#ovReconnect").classList.add("hidden");
+  overlay("Yeniden bağlanılıyor…");
+  send({ t: "reconnect" });
+}
+// Yeniden başlatmadan sonra: bilgisayar açılana kadar 15 sn'de bir dener (en fazla ~6 dk)
+function autoReconnect() {
+  stopAutoReconnect();
+  reconTries = 0;
+  $("#ovText").textContent = "Uzak bilgisayar yeniden başlatılıyor… Açıldığında kendiliğinden bağlanılacak.";
+  reconTimer = setInterval(() => {
+    if (connected) { stopAutoReconnect(); return; }
+    if (++reconTries > 24) { stopAutoReconnect(); return; }
+    send({ t: "reconnect" });
+  }, 15000);
+}
+function stopAutoReconnect() { if (reconTimer) clearInterval(reconTimer); reconTimer = null; }

@@ -70,16 +70,20 @@ func InProcessHandler(cfg *Config, lock *Lockout, tempCreds func() []Cred, confi
 			report(false, "röle: "+err.Error())
 			return
 		}
-		pol, perm := cfg.Policy, cfg.Creds()
+		pol, perm, secret := cfg.Policy, cfg.Creds(), cfg.TOTPSecret
 		if fresh, err := LoadConfig(cfg.Path()); err == nil {
-			pol, perm = fresh.Policy, fresh.Creds()
+			pol, perm, secret = fresh.Policy, fresh.Creds(), fresh.TOTPSecret
+		}
+		if !pol.TwoFA {
+			secret = ""
 		}
 		started := false
 		err = RunSession(ctx, conn, cfg.Key(), SessionOpts{
-			Creds:   CredsFor(pol, tempCreds(), perm),
-			Policy:  pol,
-			In:      in,
-			Confirm: confirm,
+			Creds:      CredsFor(pol, tempCreds(), perm),
+			Policy:     pol,
+			TOTPSecret: secret,
+			In:         in,
+			Confirm:    confirm,
 			OnAuth: func(ok bool, reason string) {
 				report(ok, reason)
 				if ok {
@@ -88,7 +92,7 @@ func InProcessHandler(cfg *Config, lock *Lockout, tempCreds func() []Cred, confi
 					if onStart != nil {
 						onStart(in, cancel)
 					}
-				} else if reason == "parola hatalı" {
+				} else if reason == "parola hatalı" || reason == "2FA kodu hatalı" {
 					lock.Fail()
 				}
 			},
@@ -141,7 +145,7 @@ func ServiceHandler(lock *Lockout) func(context.Context, Incoming, func(bool, st
 						report(true, "")
 					} else {
 						r = strings.TrimPrefix(r, "fail:")
-						if r == "parola hatalı" {
+						if r == "parola hatalı" || r == "2FA kodu hatalı" {
 							lock.Fail()
 						}
 						report(false, r)
@@ -190,10 +194,11 @@ func RunHelper(session, token, resultFile, clientName, clientIP string) error {
 		return err
 	}
 	return RunSession(ctx, conn, cfg.Key(), SessionOpts{
-		Creds:   CredsFor(cfg.Policy, nil, cfg.Creds()), // serviste tek seferlik parola yok
-		Policy:  cfg.Policy,
-		Service: true,
-		In:      Incoming{Session: session, ClientName: clientName, ClientIP: clientIP},
+		Creds:      CredsFor(cfg.Policy, nil, cfg.Creds()), // serviste tek seferlik parola yok
+		Policy:     cfg.Policy,
+		TOTPSecret: map[bool]string{true: cfg.TOTPSecret}[cfg.Policy.TwoFA],
+		Service:    true,
+		In:         Incoming{Session: session, ClientName: clientName, ClientIP: clientIP},
 		OnAuth: func(ok bool, reason string) {
 			if ok {
 				writeResult("ok")

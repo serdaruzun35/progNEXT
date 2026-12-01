@@ -233,6 +233,10 @@ func (h *Home) Handler() http.Handler {
 	mux.HandleFunc("POST /api/prefs/policy", h.apiPrefsPolicy)
 	mux.HandleFunc("POST /api/prefs/permpass", h.apiPrefsPermPass)
 	mux.HandleFunc("POST /api/service/ctl", h.apiServiceCtl)
+	mux.HandleFunc("POST /api/prefs/changeid", h.apiChangeID)
+	mux.HandleFunc("POST /api/prefs/open", h.apiOpenFolder)
+	mux.HandleFunc("POST /api/prefs/2fa/new", h.api2FANew)
+	mux.HandleFunc("POST /api/prefs/2fa/set", h.api2FASet)
 	mux.HandleFunc("POST /api/uninstall", h.apiUninstall)
 	mux.HandleFunc("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		h.checkUpdateEx(true)

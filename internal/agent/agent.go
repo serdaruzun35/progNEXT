@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
 	"prognext/internal/netx"
@@ -84,53 +85,16 @@ func (a *Agent) Run(ctx context.Context) {
 }
 
 func (a *Agent) once(ctx context.Context) error {
-	srv := netx.Server{Addr: a.Cfg.Server, Pin: a.Cfg.Pin, Proxy: a.Cfg.Proxy}
-	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	conn, err := srv.Dial(dctx, srvproto.PathDevice, nil, nil)
-	cancel()
+	c, id, err := register(ctx, a.Cfg, a.Service)
 	if err != nil {
 		return err
 	}
-	c := conn.C
 	defer c.CloseNow()
-
-	var ch srvproto.Msg
-	if err := wsjson.Read(ctx, c, &ch); err != nil {
-		return err
-	}
-	if ch.Type != "challenge" {
-		return fmt.Errorf("beklenmeyen sunucu mesajı: %s", ch.Type)
-	}
-	host, _ := os.Hostname()
-	key := a.Cfg.Key()
-	hello := srvproto.Msg{
-		Type:     "hello",
-		PubKey:   key.Public().(ed25519.PublicKey),
-		Sig:      ed25519.Sign(key, append([]byte(srvproto.DeviceSigPrefix), ch.Nonce...)),
-		ID:       a.Cfg.ID,
-		Hostname: host,
-		OS:       osVersion(),
-		Version:  proto.Version,
-		Service:  a.Service,
-	}
-	if err := wsjson.Write(ctx, c, hello); err != nil {
-		return err
-	}
-	var reg srvproto.Msg
-	if err := wsjson.Read(ctx, c, &reg); err != nil {
-		return err
-	}
-	if reg.Type == "error" {
-		return errors.New(reg.Error)
-	}
-	if reg.Type != "registered" || reg.ID == "" {
-		return errors.New("kayıt başarısız")
-	}
-	if a.Cfg.ID != reg.ID {
-		a.Cfg.ID = reg.ID
+	if a.Cfg.ID != id {
+		a.Cfg.ID = id
 		a.Cfg.Save()
 	}
-	log.Printf("sunucuya bağlandı, ID %s", reg.ID)
+	log.Printf("sunucuya bağlandı, ID %s", id)
 	a.status(true, nil)
 
 	var wmu sync.Mutex
@@ -165,4 +129,78 @@ func DialRelay(ctx context.Context, cfg *Config, session, token string) (*netx.C
 	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	return srv.Dial(dctx, srvproto.PathRelay, url.Values{"session": {session}, "token": {token}}, nil)
+}
+
+// register sunucuya cihaz olarak bağlanır, imzayla kimliğini kanıtlar ve ID'yi alır.
+func register(ctx context.Context, cfg *Config, service bool) (*websocket.Conn, string, error) {
+	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin, Proxy: cfg.Proxy}
+	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	conn, err := srv.Dial(dctx, srvproto.PathDevice, nil, nil)
+	cancel()
+	if err != nil {
+		return nil, "", err
+	}
+	c := conn.C
+	fail := func(err error) (*websocket.Conn, string, error) { c.CloseNow(); return nil, "", err }
+	var ch srvproto.Msg
+	if err := wsjson.Read(ctx, c, &ch); err != nil {
+		return fail(err)
+	}
+	if ch.Type != "challenge" {
+		return fail(fmt.Errorf("beklenmeyen sunucu mesajı: %s", ch.Type))
+	}
+	host, _ := os.Hostname()
+	key := cfg.Key()
+	hello := srvproto.Msg{
+		Type:     "hello",
+		PubKey:   key.Public().(ed25519.PublicKey),
+		Sig:      ed25519.Sign(key, append([]byte(srvproto.DeviceSigPrefix), ch.Nonce...)),
+		ID:       cfg.ID,
+		Hostname: host,
+		OS:       osVersion(),
+		Version:  proto.Version,
+		Service:  service,
+	}
+	if err := wsjson.Write(ctx, c, hello); err != nil {
+		return fail(err)
+	}
+	var reg srvproto.Msg
+	if err := wsjson.Read(ctx, c, &reg); err != nil {
+		return fail(err)
+	}
+	if reg.Type == "error" {
+		return fail(errors.New(reg.Error))
+	}
+	if reg.Type != "registered" || reg.ID == "" {
+		return fail(errors.New("kayıt başarısız"))
+	}
+	return c, reg.ID, nil
+}
+
+// ChangeID bu cihazın sunucudaki ID'sini değiştirir ve ayar dosyasına yazar
+// (Ayarlar → Güvenlik → Kimlik → ID Değiştir). Açık ajan bağlantısı yeniden bağlanır.
+func ChangeID(ctx context.Context, cfg *Config, service bool, newID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	c, _, err := register(ctx, cfg, service)
+	if err != nil {
+		return err
+	}
+	defer c.Close(websocket.StatusNormalClosure, "")
+	if err := wsjson.Write(ctx, c, srvproto.Msg{Type: "change_id", ID: newID}); err != nil {
+		return err
+	}
+	for {
+		var m srvproto.Msg
+		if err := wsjson.Read(ctx, c, &m); err != nil {
+			return err
+		}
+		switch m.Type {
+		case "id_changed":
+			cfg.ID = m.ID
+			return cfg.Save()
+		case "id_error":
+			return errors.New(m.Error)
+		}
+	}
 }

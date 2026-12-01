@@ -136,3 +136,21 @@ func MakeSharedDir(path string) error {
 	}
 	return windows.CreateDirectory(p, &sa)
 }
+
+// MakePrivateDir yalnızca SYSTEM ve Yöneticilerin erişebildiği bir klasör oluşturur.
+func MakePrivateDir(path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	return windows.CreateDirectory(p, &sa)
+}

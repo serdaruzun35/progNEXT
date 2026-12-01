@@ -13,6 +13,11 @@ type Policy struct {
 	NoClipboard bool `json:"no_clipboard,omitempty"` // kopyalanan veri (metin ve dosya)
 	NoFiles     bool `json:"no_files,omitempty"`     // dosya transferi
 	NoRestart   bool `json:"no_restart,omitempty"`   // uzaktan yeniden başlatma
+	NoRecord    bool `json:"no_record,omitempty"`    // karşı tarafın oturumu kaydetmesi
+	NoBlock     bool `json:"no_block,omitempty"`     // karşı tarafın yerel klavye/fareyi engellemesi
+
+	RecordIncoming bool `json:"record_incoming,omitempty"` // gelen oturumları bu bilgisayarda kaydet
+	TwoFA          bool `json:"two_fa,omitempty"`          // iki faktörlü doğrulama açık (sır ayrı saklanır)
 
 	// Parola: "both" (varsayılan), "temp" (yalnız tek seferlik), "perm" (yalnız kalıcı)
 	PassMode    string `json:"pass_mode,omitempty"`

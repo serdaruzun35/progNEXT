@@ -23,6 +23,10 @@
     <button class="tb c-orange" id="cadBtn" data-tip="Ctrl+Alt+Del" data-tipsub="Kilit / oturum açma ekranı için güvenlik tuşlarını gönderir"><svg class="ic"><use href="#i-keyboard"/></svg></button>
     <button class="tb c-green" id="clipBtn" data-tip="Pano eşitleme: açık" data-tipsub="Kopyalanan metin ve dosyalar (Ctrl+C / Ctrl+V) iki bilgisayar arasında paylaşılır. Tıklayın: kapat"><svg class="ic"><use href="#i-clipboard"/></svg></button>
     <button class="tb c-yellow" id="filesBtn" data-tip="Dosyalar" data-tipsub="İki bilgisayar arasında dosya gönder / indir"><svg class="ic"><use href="#i-folder"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb c-red" id="recBtn" data-tip="Oturumu kaydet" data-tipsub="Uzak ekranı video (AVI) olarak kaydeder. Tıklayın: başlat"><svg class="ic"><use href="#i-rec"/></svg></button>
+    <button class="tb c-pink" id="blockBtn" data-tip="Kullanıcı girişini engelle" data-tipsub="Uzak bilgisayardaki kişinin klavye ve faresini kilitler. Tıklayın: engelle"><svg class="ic"><use href="#i-lock"/></svg></button>
+    <button class="tb c-sky" id="restartBtn" data-tip="Uzak bilgisayarı yeniden başlat" data-tipsub="Bilgisayar yeniden başlar; açıldığında kendiliğinden yeniden bağlanılır"><svg class="ic"><use href="#i-refresh"/></svg></button>
     <div class="hidden">
       <select id="screenSel"></select>
       <select id="qualSel"><option value="40">Düşük</option><option value="65" selected>Dengeli</option><option value="85">Yüksek</option></select>
@@ -38,6 +42,10 @@
     <svg id="rcursor" viewBox="0 0 14 20"><path d="M1 1 L1 16 L5 12 L8 19 L10 18 L7 11 L12 11 Z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>
   </div>
     <div class="overlay" id="overlay"><div class="spinner" id="spin"></div><div id="ovText">Bağlanıyor…</div>
+      <form id="ov2fa" class="hidden ov2fa"><label>İki faktörlü doğrulama kodu</label>
+        <input id="code2fa" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="123 456">
+        <button type="submit"><svg class="ic"><use href="#i-check"/></svg>Doğrula</button></form>
+      <button id="ovReconnect" class="hidden"><svg class="ic"><use href="#i-refresh"/></svg>Yeniden bağlan</button>
       <button id="ovClose" class="hidden"><svg class="ic"><use href="#i-x"/></svg>Pencereyi kapat</button></div>
 
     <div class="toast hidden" id="toast" role="status">

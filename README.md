@@ -69,7 +69,11 @@ Ana pencere → **Ayarlar**: Genel, Güvenlik, Ağ, Görüntüle, Hesap, Yazıc�
 - **Ağ:** ID/Relay sunucusu ve parmak izi, Socks5/HTTP vekil sunucu.
 - **Görüntüle:** varsayılan ölçek, kaydırma stili (otomatik / çubuk / kenar), kalite (İyi / Dengeli / Tepki / Özel), kare hızı, görünüm modu, uzak imleç, kalite monitörü, dosya kopyala-yapıştır, bağlantıdan sonra kilitle, ters tekerlek, sol-sağ tuş değiştirme.
 - **Hesap:** sunucu hesabı (adres defteri). **Hakkında:** sürüm, ID, sunucu.
-Henüz olmayan seçenekler menüde "Yakında" etiketiyle devre dışı görünür (P2P, kodlayıcılar, ses, kayıt, yazıcı, 2FA, ID değiştirme vb.).
+- **Kaydediliyor:** gelen ve giden oturumları otomatik kaydet; uzak ekrandaki kırmızı düğmeyle elle kayıt. Kayıtlar AVI (MJPEG, 5 kare/sn): giden `Videolar\ProgNEXT`, gelen `Videolar\ProgNEXT\Gelen` (gözetimsiz serviste yalnızca yöneticilerin okuyabildiği `%ProgramData%\ProgNEXT\Kayitlar`).
+- **2FA:** doğrulama uygulamasıyla (Google/Microsoft Authenticator) QR okutulup kod doğrulanınca açılır; gelen bağlantılarda paroladan sonra 6 haneli kod istenir (yanlış kodlar geçici kilide sayılır).
+- **Kimlik → ID Değiştir:** 6-16 karakter (harf, rakam, `_`, `-`); sunucuda başka cihazda yoksa geçer, bağlantı kayıtları yeni ID'ye taşınır.
+- **Uzak ekran:** Kayıt, **Kullanıcı girişini engelle** (uzaktaki kişinin klavye/faresini kilitler; yönetici yetkisi gerekir — gözetimsiz serviste çalışır; Ctrl+Alt+Del engeli kaldırır) ve **Uzak bilgisayarı yeniden başlat** (açıldığında kendiliğinden yeniden bağlanır). Üçü de Güvenlik → İzinler'den kapatılabilir.
+Henüz olmayan seçenekler menüde "Yakında" etiketiyle devre dışı görünür (P2P, kodlayıcılar, ses, yazıcı, gizlilik modu vb.).
 
 ## 3. Gözetimsiz erişim (kimse başında değilken)
 `ProgNEXT.exe` → **Gözetimsiz erişim → Kur…** → kalıcı parola → UAC onayı.

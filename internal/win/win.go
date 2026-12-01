@@ -4,6 +4,7 @@
 package win
 
 import (
+	"errors"
 	"syscall"
 	"unsafe"
 
@@ -268,4 +269,56 @@ func LockWorkStation() error {
 		return err
 	}
 	return nil
+}
+
+var (
+	pBlockInput                = user32.NewProc("BlockInput")
+	advapi32                   = windows.NewLazySystemDLL("advapi32.dll")
+	pInitiateSystemShutdownExW = advapi32.NewProc("InitiateSystemShutdownExW")
+)
+
+// BlockInput yerel klavye ve fareyi engeller/açar. Engelleyen iş parçacığının SendInput ile
+// gönderdiği girdiler çalışmaya devam eder. Yönetici/SYSTEM gerektirir; Ctrl+Alt+Del engeli kaldırır.
+func BlockInput(on bool) error {
+	v := uintptr(0)
+	if on {
+		v = 1
+	}
+	if r, _, err := pBlockInput.Call(v); r == 0 {
+		if e, ok := err.(windows.Errno); !ok || e == 0 || e == windows.ERROR_ACCESS_DENIED {
+			return errors.New("yönetici yetkisi gerekiyor (gözetimsiz servis kuruluysa çalışır)")
+		}
+		return err
+	}
+	return nil
+}
+
+// Reboot bilgisayarı hemen yeniden başlatır (açık uygulamalar kapatılır).
+func Reboot(message string) error {
+	if err := enablePrivilege("SeShutdownPrivilege"); err != nil {
+		return err
+	}
+	msg, _ := windows.UTF16PtrFromString(message)
+	const reasonPlanned = 0x80000000 | 0x00040000 // SHTDN_REASON_FLAG_PLANNED | MAJOR_APPLICATION
+	r, _, err := pInitiateSystemShutdownExW.Call(0, uintptr(unsafe.Pointer(msg)), 0, 1 /*force*/, 1 /*reboot*/, reasonPlanned)
+	if r == 0 {
+		return err
+	}
+	return nil
+}
+
+func enablePrivilege(name string) error {
+	var tok windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &tok); err != nil {
+		return err
+	}
+	defer tok.Close()
+	var luid windows.LUID
+	n, _ := windows.UTF16PtrFromString(name)
+	if err := windows.LookupPrivilegeValue(nil, n, &luid); err != nil {
+		return err
+	}
+	tp := windows.Tokenprivileges{PrivilegeCount: 1}
+	tp.Privileges[0] = windows.LUIDAndAttributes{Luid: luid, Attributes: windows.SE_PRIVILEGE_ENABLED}
+	return windows.AdjustTokenPrivileges(tok, false, &tp, 0, nil, nil)
 }

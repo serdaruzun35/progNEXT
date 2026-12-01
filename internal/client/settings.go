@@ -9,6 +9,8 @@ import (
 	"math/big"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"prognext/internal/agent"
@@ -65,8 +67,34 @@ func (h *Home) apiPrefs(w http.ResponseWriter, r *http.Request) {
 		"username": h.Cfg.Username, "logged_in": h.Cfg.Token != "",
 		"policy": pol, "policy_service": service, "has_perm": hasPerm,
 		"service": ServiceState(), "version": proto.Version, "id": h.myIDFor(service),
-		"install": map[string]any{"running_installed": RunningInstalled(), "dir": InstallDir()},
+		"install":        map[string]any{"running_installed": RunningInstalled(), "dir": InstallDir()},
+		"record_out_dir": OutgoingRecordDir(h.Cfg.Opt), "record_in_dir": incomingRecordDir(service),
 	})
+}
+
+func incomingRecordDir(service bool) string {
+	if service {
+		return filepath.Join(filepath.Dir(agent.ProgramDataDir()), "Kayitlar")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Videos", "ProgNEXT", "Gelen")
+}
+
+// apiOpenFolder kayıt klasörünü Gezgin'de açar (yalnızca bu iki klasör).
+func (h *Home) apiOpenFolder(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Which string `json:"which"`
+	}
+	readJSON(r, &in)
+	h.Cfg.Reload()
+	_, service, _ := h.currentPolicy()
+	dir := OutgoingRecordDir(h.Cfg.Opt)
+	if in.Which == "in" {
+		dir = incomingRecordDir(service)
+	}
+	os.MkdirAll(dir, 0755)
+	exec.Command("explorer.exe", dir).Start()
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (h *Home) myIDFor(service bool) string {
@@ -174,6 +202,7 @@ func (h *Home) apiPrefsPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	old := cfg.Policy
 	old.Normalize()
+	p.TwoFA = cfg.Policy.TwoFA
 	cfg.Policy = p
 	if err := cfg.Save(); err != nil {
 		jsonErr(w, err.Error())

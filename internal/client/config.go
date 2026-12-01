@@ -55,6 +55,9 @@ type Options struct {
 	NoClipFiles  bool `json:"no_clip_files,omitempty"` // Ctrl+C/Ctrl+V ile dosya kopyalama kapalı
 	LockAfter    bool `json:"lock_after,omitempty"`    // bağlantı bitince uzak bilgisayarı kilitle
 	ShowStats    bool `json:"show_stats,omitempty"`    // kalite monitörünü göster
+
+	RecordOutgoing bool   `json:"record_outgoing,omitempty"` // giden oturumları otomatik kaydet
+	RecordDir      string `json:"record_dir,omitempty"`      // kayıt klasörü (boşsa Videolar\ProgNEXT)
 }
 
 // QualityValue JPEG kalitesi (10..95).

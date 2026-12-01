@@ -20,6 +20,8 @@ import (
 	"prognext/internal/filexfer"
 	"prognext/internal/netx"
 	"prognext/internal/proto"
+	"prognext/internal/rec"
+	"prognext/internal/totp"
 	"prognext/internal/win"
 )
 
@@ -37,6 +39,8 @@ type SessionOpts struct {
 	OnAuth func(ok bool, reason string)
 	// Policy bu bilgisayarın güvenlik ayarları (izinler, IP listesi, etkinlik zaman aşımı…).
 	Policy Policy
+	// TOTPSecret boş değilse paroladan sonra iki faktörlü doğrulama kodu istenir.
+	TOTPSecret string
 }
 
 // RunSession röle bağlantısı üzerinde oturumu yürütür; bitince döner.
@@ -108,6 +112,27 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 		return ErrAuth
 	}
 	o.In.ClientName = firstNonEmpty(resp.ClientName, o.In.ClientName)
+	if o.TOTPSecret != "" {
+		if err := ch.Send(ctx, proto.MustEncode(proto.TAuth2FA, struct{}{})); err != nil {
+			report(false, err.Error())
+			return err
+		}
+		cctx, ccancel := context.WithTimeout(ctx, 3*time.Minute)
+		m, err := ch.Recv(cctx)
+		ccancel()
+		if err != nil {
+			report(false, "2FA kodu girilmedi")
+			return err
+		}
+		t, body, _ := proto.Split(m)
+		var c proto.Auth2FACode
+		if t != proto.TAuth2FACode || json.Unmarshal(body, &c) != nil || !totp.Verify(o.TOTPSecret, c.Code, time.Now()) {
+			ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{Error: "iki faktörlü doğrulama kodu hatalı"}))
+			report(false, "2FA kodu hatalı")
+			time.Sleep(300 * time.Millisecond)
+			return ErrAuth
+		}
+	}
 	if o.Confirm != nil && !o.Confirm(o.In) {
 		ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{Error: "karşı taraf bağlantıyı reddetti"}))
 		report(false, "kullanıcı reddetti")
@@ -122,7 +147,20 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 	s.quality.Store(70)
 	s.fps = newFPSCtl()
 	mons := win.Monitors()
-	perms := &proto.Perms{Input: !o.Policy.NoInput, Clipboard: !o.Policy.NoClipboard, Files: !o.Policy.NoFiles}
+	perms := &proto.Perms{Input: !o.Policy.NoInput, Clipboard: !o.Policy.NoClipboard, Files: !o.Policy.NoFiles,
+		Restart: !o.Policy.NoRestart, Record: !o.Policy.NoRecord, BlockInput: !o.Policy.NoBlock && !o.Policy.NoInput}
+	if o.Policy.RecordIncoming {
+		if p, err := incomingRecordPath(o.Service, o.In.ClientName); err == nil {
+			s.rec = rec.Start(p)
+			defer func() {
+				if f, err := s.rec.Stop(); err == nil {
+					log.Printf("gelen oturum kaydedildi: %s", f)
+				}
+			}()
+		} else {
+			log.Printf("kayıt klasörü: %v", err)
+		}
+	}
 	if err := ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{OK: true, Screens: toScreens(mons), Service: o.Service, Perms: perms})); err != nil {
 		return err
 	}
@@ -159,6 +197,9 @@ type session struct {
 	cancel    context.CancelFunc
 	service   bool
 	pol       Policy
+	rec       *rec.Recorder // gelen oturum kaydı (Ayarlar → Genel → Kaydediliyor)
+	recLast   time.Time
+	blocked   bool         // yalnızca masaüstü iş parçacığı
 	lastInput atomic.Int64 // son fare/klavye olayı (UnixNano)
 
 	input    chan func() // masaüstü iş parçacığında çalıştırılacak işler
@@ -356,6 +397,28 @@ func (s *session) readLoop() error {
 				}
 				s.xferMu.Unlock()
 			}
+		case proto.TBlockInput:
+			var b proto.BlockInput
+			if json.Unmarshal(body, &b) == nil {
+				s.do(func() {
+					st := proto.Status{BlockInput: s.blocked}
+					if err := win.BlockInput(b.On); err != nil {
+						st.Error = "kullanıcı girişi engellenemedi: " + err.Error()
+					} else {
+						s.blocked = b.On
+						st.BlockInput = b.On
+					}
+					s.sendJSON(proto.TStatus, st)
+				})
+			}
+		case proto.TRestart:
+			log.Printf("uzaktan yeniden başlatma isteği")
+			s.sendJSON(proto.TBye, proto.Bye{Reason: "Uzak bilgisayar yeniden başlatılıyor…", Restart: true})
+			time.Sleep(300 * time.Millisecond)
+			if err := win.Reboot("ProgNEXT: uzaktan yeniden başlatma"); err != nil {
+				log.Printf("yeniden başlatma: %v", err)
+			}
+			return nil
 		case proto.TBye:
 			var b proto.Bye
 			if json.Unmarshal(body, &b) == nil && b.Lock {
@@ -376,6 +439,18 @@ func (s *session) denied(t byte, body []byte) bool {
 	switch t {
 	case proto.TMouse, proto.TKey, proto.TCtrlAltDel:
 		return p.NoInput // sessizce yok say
+	case proto.TBlockInput:
+		if p.NoBlock || p.NoInput {
+			s.sendJSON(proto.TStatus, proto.Status{Error: "karşı taraf kullanıcı girişini engellemeye izin vermiyor"})
+			return true
+		}
+		return false
+	case proto.TRestart:
+		if p.NoRestart {
+			s.sendJSON(proto.TStatus, proto.Status{Error: "karşı taraf uzaktan yeniden başlatmaya izin vermiyor"})
+			return true
+		}
+		return false
 	case proto.TClipText:
 		return p.NoClipboard
 	case proto.TClipPrepare, proto.TClipSet:
@@ -605,6 +680,12 @@ func (s *session) desktopLoop() {
 		win.KeepAwake(true)
 		defer win.KeepAwake(false)
 	}
+	defer func() {
+		if s.blocked { // oturum biterken yerel klavye/fareyi mutlaka geri aç
+			win.BlockInput(false)
+			s.blocked = false
+		}
+	}()
 	defer s.cancel()
 
 	jobs := make(chan frameJob, 1)
@@ -740,6 +821,10 @@ func (s *session) encodeLoop(jobs <-chan frameJob) {
 		}
 		enc.Quality = j.quality
 		tiles := enc.Encode(j.buf, j.w, j.h)
+		if s.rec != nil && time.Since(s.recLast) >= time.Second/rec.FPS {
+			s.recLast = time.Now()
+			s.rec.SetBGRA(j.buf, j.w, j.h)
+		}
 		select {
 		case s.spare <- j.buf:
 		default:
@@ -756,4 +841,29 @@ func (s *session) encodeLoop(jobs <-chan frameJob) {
 			return
 		}
 	}
+}
+
+// incomingRecordPath gelen oturum kaydının dosya yolu. Serviste yalnızca yöneticilerin
+// okuyabildiği %ProgramData%\ProgNEXT\Kayitlar, kurulumsuz modda kullanıcının Videolar klasörü.
+func incomingRecordPath(service bool, client string) (string, error) {
+	var dir string
+	if service {
+		dir = filepath.Join(filepath.Dir(ProgramDataDir()), "Kayitlar")
+		if err := win.MakePrivateDir(dir); err != nil {
+			return "", err
+		}
+	} else {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, "Videos", "ProgNEXT", "Gelen")
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return "", err
+		}
+	}
+	name := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`\\/:*?"<>|`, r) || r < 32 {
+			return '_'
+		}
+		return r
+	}, firstNonEmpty(client, "bilinmeyen"))
+	return filepath.Join(dir, time.Now().Format("2006-01-02_15-04-05")+"_"+name+".avi"), nil
 }

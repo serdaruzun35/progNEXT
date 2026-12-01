@@ -87,7 +87,7 @@ func TestPolicyEnforcement(t *testing.T) {
 	setPolicy(agent.Policy{NoFiles: true, NoInput: true, IPWhitelist: []string{"127.0.0.1"}})
 	v = connect("gecici-parola")
 	ev := events(v)
-	if !strings.Contains(ev, `"perms":{"input":false,"clipboard":true,"files":false}`) {
+	if !strings.Contains(ev, `"perms":{"input":false,"clipboard":true,"files":false,`) {
 		t.Fatalf("izinler bildirilmedi: %s", ev)
 	}
 	v.Command(`{"t":"ls","side":"remote","path":"","req":3}`)

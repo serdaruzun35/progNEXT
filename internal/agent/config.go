@@ -26,6 +26,9 @@ type Config struct {
 	// Gelen bağlantılar için güvenlik ayarları
 	Policy Policy `json:"policy"`
 
+	// İki faktörlü doğrulama (TOTP) sırrı, base32. Durum dosyasına yazılmaz.
+	TOTPSecret string `json:"totp_secret,omitempty"`
+
 	// Bağlantı için vekil sunucu (socks5://… veya http://…); boşsa doğrudan
 	Proxy string `json:"proxy,omitempty"`
 

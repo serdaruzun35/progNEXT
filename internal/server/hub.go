@@ -194,6 +194,18 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch m.Type {
+		case "change_id":
+			reply := srvproto.Msg{Type: "id_changed", ID: m.ID}
+			oldID := dev.ID
+			if err := s.changeID(dev, dc, m.ID); err != nil {
+				reply = srvproto.Msg{Type: "id_error", Error: err.Error()}
+			} else {
+				log.Printf("cihaz ID değişti: %s -> %s", oldID, m.ID)
+			}
+			select {
+			case dc.send <- reply:
+			case <-time.After(5 * time.Second):
+			}
 		case "session_result":
 			s.mu.Lock()
 			p := s.sessions[m.Session]
@@ -411,3 +423,38 @@ func (l *limiter) count(key string, per time.Duration) int {
 }
 
 var errUnauthorized = errors.New("yetkisiz")
+
+// ValidDeviceID özel ID kuralları: 6-16 karakter, harf/rakam/_/-, harf veya rakamla başlar.
+func ValidDeviceID(id string) bool {
+	if len(id) < 6 || len(id) > 16 {
+		return false
+	}
+	for i, r := range id {
+		ok := (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && (r == '_' || r == '-'))
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// changeID bağlı cihazın ID'sini değiştirir (Ayarlar → Güvenlik → Kimlik → ID Değiştir).
+func (s *Server) changeID(dev *Device, dc *deviceConn, newID string) error {
+	if !ValidDeviceID(newID) {
+		return errors.New("ID 6-16 karakter olmalı; harf, rakam, _ ve - kullanılabilir")
+	}
+	if newID == dev.ID {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.DB.ChangeDeviceID(dev.ID, newID); err != nil {
+		return err
+	}
+	if s.online[dev.ID] == dc {
+		delete(s.online, dev.ID)
+	}
+	s.online[newID] = dc
+	dc.id, dev.ID = newID, newID
+	return nil
+}
