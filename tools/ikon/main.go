@@ -110,6 +110,7 @@ func main() {
 	for _, t := range []struct{ dir, desc, file string }{
 		{"cmd/prognext", "ProgNEXT uzak masaüstü", "ProgNEXT.exe"},
 		{"cmd/server", "ProgNEXT sunucu", "ProgNEXTSunucu.exe"},
+		{"cmd/quicksupport", "ProgNEXT Quick Support", "ProgNEXT-QuickSupport.exe"},
 	} {
 		var rs winres.ResourceSet
 		rs.SetIcon(winres.ID(1), icon) // WebView2 penceresi de 1 numaralı ikonu kullanır

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProgNEXT Quick Support</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fit">
+<script src="icons.js"></script>
+<div class="qs">
+  <header class="qs-head">
+    <img src="logo.svg" alt="" width="40" height="40">
+    <div><div class="brand"><span>Prog<span class="next">NEXT</span></span></div><div class="muted small-text">Quick Support</div></div>
+  </header>
+
+  <p class="qs-lead">Destek alabilmek için aşağıdaki <b>ID</b> ve <b>parolayı</b> destek veren kişiye söyleyin.</p>
+
+  <div class="qs-card">
+    <div class="muted lbl">ID</div>
+    <div class="row"><div id="qsId" class="qs-id grow">— — —</div>
+      <button class="icon" id="copyId" data-tip="ID'yi kopyala"><svg class="ic lg"><use href="#i-copy"/></svg></button></div>
+    <div class="muted lbl">Parola</div>
+    <div class="row"><div id="qsPw" class="qs-pw grow">—</div>
+      <button class="icon" id="copyPw" data-tip="Parolayı kopyala"><svg class="ic lg"><use href="#i-copy"/></svg></button>
+      <button class="icon" id="newPw" data-tip="Yeni parola" data-tipsub="Önceki parola hemen geçersiz olur"><svg class="ic lg"><use href="#i-refresh"/></svg></button></div>
+  </div>
+
+  <div class="statusline qs-status"><span id="dot" class="dot"></span><span id="status" class="clip">Bağlanılıyor…</span></div>
+
+  <div class="qs-card qs-warn hidden" id="trustBox">
+    <b>Sunucu sertifikası doğrulanamadı.</b>
+    <div class="muted small-text">Parmak izi: <code id="trustFp" class="mono"></code></div>
+    <button class="small" id="trustBtn"><svg class="ic"><use href="#i-shield-check"/></svg>Bu sunucuya güven</button>
+  </div>
+
+  <form class="qs-card hidden" id="serverForm">
+    <b>Sunucu adresi</b>
+    <input name="server" class="mono" placeholder="uzak.firma.com:8443" required>
+    <input name="pin" class="mono" placeholder="Parmak izi (isteğe bağlı)">
+    <button type="submit" class="small"><svg class="ic"><use href="#i-save"/></svg>Kaydet ve bağlan</button>
+  </form>
+
+  <div class="qs-card qs-active hidden" id="sessBox">
+    <div class="row"><svg class="ic lg"><use href="#i-monitor"/></svg><b class="grow">Bilgisayarınıza bağlı</b></div>
+    <div id="sessList"></div>
+  </div>
+
+  <span class="grow"></span>
+  <p class="muted small-text qs-foot">Bu pencereyi kapattığınızda destek bağlantısı sona erer. Destek bittikten sonra parola kendiliğinden değişir.<br><span id="ver"></span></p>
+</div>
+<script src="qs.js"></script>
+</body>
+</html>

@@ -42,6 +42,8 @@ if (Test-Path varsayilan-sunucu.json) {
 }
 go build -trimpath -ldflags "$ld$ldClient -H windowsgui" -o dist\ProgNEXT.exe .\cmd\prognext
 if ($LASTEXITCODE -ne 0) { throw "ProgNEXT.exe derlenemedi" }
+go build -trimpath -ldflags "$ld$ldClient -H windowsgui" -o dist\ProgNEXT-QuickSupport.exe .\cmd\quicksupport
+if ($LASTEXITCODE -ne 0) { throw "ProgNEXT-QuickSupport.exe derlenemedi" }
 go build -trimpath -ldflags "$ld" -o dist\ProgNEXTSunucu.exe .\cmd\server
 if ($LASTEXITCODE -ne 0) { throw "ProgNEXTSunucu.exe derlenemedi" }
 
@@ -54,7 +56,7 @@ $pkg = "dist\ProgNEXT-Sunucu-$version"
 Get-ChildItem dist -Directory -Filter "ProgNEXT-Sunucu-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 Get-ChildItem dist -Filter "ProgNEXT-Sunucu-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
 New-Item -ItemType Directory -Force $pkg | Out-Null
-Copy-Item dist\ProgNEXTSunucu.exe, dist\ProgNEXT.exe, "dist\ProgNEXT-$version.pnu" $pkg
+Copy-Item dist\ProgNEXTSunucu.exe, dist\ProgNEXT.exe, dist\ProgNEXT-QuickSupport.exe, "dist\ProgNEXT-$version.pnu" $pkg
 # .bat dosyaları CRLF ve BOM'suz UTF-8 olmalı (BOM ilk satırı bozar)
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 foreach ($f in Get-ChildItem tools\sunucu\*.bat, tools\sunucu\*.md) {
