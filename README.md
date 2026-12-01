@@ -40,7 +40,18 @@ Diğer komutlar: `uninstall`, `start`, `stop`, `restart`, `reset-admin`. Günlü
 İnternetten erişim için modem/güvenlik duvarında 8443/TCP'yi sunucuya yönlendirin.
 
 ## 2. İstemci / paylaşım
-1. `ProgNEXT.exe`'yi çalıştırın → **⚙ Ayarlar**: sunucu adresi (`uzak.firma.com:8443`) ve parmak izi. Parmak izi boş bırakılırsa ilk bağlantıda gösterilir, panelle karşılaştırıp "güven" deyin.
+`ProgNEXT.exe` tek dosyadır: **çift tıklayınca kurulmadan çalışır**, üstteki şeritteki **"Bu bilgisayara kur"** ile tek tıkla kurulur.
+Kurulum kullanıcı başınadır, yönetici izni istemez: `%LOCALAPPDATA%\Programs\ProgNEXT\`, Başlat menüsü (ve isteğe bağlı masaüstü)
+kısayolu, "Uygulamalar ve özellikler" kaydı. Kurulu kopya tek tıkla güncellenir; kaldırma Ayarlar'dan veya Windows'un
+Uygulamalar listesinden yapılır (ayarları koruma/silme sorulur). Komut satırı (toplu dağıtım için):
+```
+ProgNEXT.exe kur [--sessiz] [--masaustu=false]
+ProgNEXT.exe kaldir [--sessiz] [--verisil]
+```
+**Sıfır ayar:** Depo kökünde `varsayilan-sunucu.json` (örnek: `varsayilan-sunucu.ornek.json`) varsa derleme sunucu adresini ve
+parmak izini `ProgNEXT.exe`'ye gömer; kullanıcılar hiçbir ayar yapmadan bağlanır (Ayarlar'dan yine değiştirilebilir).
+
+1. Gömülü sunucu yoksa `ProgNEXT.exe`'yi çalıştırın → **⚙ Ayarlar**: sunucu adresi (`uzak.firma.com:8443`) ve parmak izi. Parmak izi boş bırakılırsa ilk bağlantıda gösterilir, panelle karşılaştırıp "güven" deyin.
 2. Sol tarafta bu bilgisayarın **ID**'si ve **geçici parolası** görünür (program açıkken geçerli).
 3. Bağlanmak için sağda uzak ID + parola → **Bağlan**. Her bağlantı ayrı pencerede açılır.
    Araç çubuğu: ekran seçimi, kalite, fps, sığdır/gerçek boyut, Ctrl+Alt+Del, pano eşitleme, **Dosyalar** (iki bölmeli, kaldığı yerden devam eden aktarım).

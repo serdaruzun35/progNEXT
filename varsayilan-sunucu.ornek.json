@@ -1,0 +1,5 @@
+{
+  "_aciklama": "Bu dosyayı varsayilan-sunucu.json adıyla kopyalayıp doldurun. pin: sunucuda 'ProgNEXTSunucu.exe bilgi' komutunun gösterdiği parmak izi. Güvenilir CA sertifikası kullanıyorsanız pin boş kalabilir.",
+  "server": "uzak.firma.com:8443",
+  "pin": "1D:23:0C:C8:4B:24:82:17:94:FC:96:5E:4E:8C:32:3C:B7:CE:E8:75:1C:3F:A3:B7:B9:6F:B5:1D:5B:1F:A8:22"
+}

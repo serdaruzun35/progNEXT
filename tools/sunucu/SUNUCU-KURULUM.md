@@ -61,7 +61,14 @@ Bu paket şunları içerir:
 
 ## 5. İstemcileri bağlama
 
-Her bilgisayarda `ProgNEXT.exe` → **⚙ Ayarlar**:
+`ProgNEXT.exe` çift tıklayınca kurulmadan çalışır; üstteki **"Bu bilgisayara kur"** şeridiyle tek tıkla kurulur
+(yönetici izni gerekmez, Başlat menüsüne eklenir, güncellemeler tek tıkla gelir).
+
+**En kolayı — sıfır ayar:** Derleme makinesinde depo köküne `varsayilan-sunucu.json` koyun
+(`{"server":"uzak.firma.com:8443","pin":"<parmak izi>"}`) ve yeniden derleyin. Pakette çıkan `ProgNEXT.exe`
+sunucu adresini ve parmak izini içerir; kullanıcılar hiçbir ayar yapmadan bağlanır.
+
+Gömülü ayar yoksa her bilgisayarda `ProgNEXT.exe` → **⚙ Ayarlar**:
 
 - **Sunucu adresi:** `uzak.firma.com:8443` (veya iç ağda `SUNUCU-ADI:8443` / `192.168.1.10:8443`)
 - **Sertifika parmak izi:** kurulumda gösterilen değer (panelde Ayarlar sayfasında da yazar).

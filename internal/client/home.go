@@ -32,6 +32,8 @@ type Home struct {
 	Cfg *Config
 	// Restart güncellemeden sonra yeni exe'yi başlatıp bu süreci sonlandırır (main ayarlar).
 	Restart func(exe string)
+	// Quit bu süreci kapatır (kaldırmadan sonra; main ayarlar).
+	Quit func()
 	upd     updState
 
 	mu        sync.Mutex
@@ -227,6 +229,8 @@ func (h *Home) Handler() http.Handler {
 	mux.HandleFunc("POST /api/forget-peers", h.apiForgetPeers)
 	mux.HandleFunc("POST /api/service", h.apiService)
 	mux.HandleFunc("POST /api/update", h.apiUpdate)
+	mux.HandleFunc("POST /api/install", h.apiInstall)
+	mux.HandleFunc("POST /api/uninstall", h.apiUninstall)
 	mux.HandleFunc("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		h.checkUpdate()
 		writeJSON(w, h.updateInfo())
@@ -285,6 +289,10 @@ func (h *Home) apiState(w http.ResponseWriter, r *http.Request) {
 		"pending":  pending,
 		"version":  proto.Version,
 		"update":   h.updateInfo(),
+		"install": map[string]any{
+			"installed": IsInstalled(), "running_installed": RunningInstalled(),
+			"installed_version": InstalledVersion(), "dir": InstallDir(),
+		},
 	})
 }
 
@@ -563,4 +571,41 @@ func RunElevated(args []string) error {
 	}
 	log.Printf("yönetici işlemi başlatıldı: %v", args[:2])
 	return nil
+}
+
+func (h *Home) apiInstall(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Desktop bool `json:"desktop"`
+	}
+	readJSON(r, &in)
+	if err := Install(InstallOptions{Desktop: in.Desktop}); err != nil {
+		jsonErr(w, err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+	if h.Restart != nil {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			h.Restart(InstalledExe()) // kurulu kopyayı aç, bu pencereyi kapat
+		}()
+	}
+}
+
+func (h *Home) apiUninstall(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		RemoveData bool `json:"remove_data"`
+	}
+	readJSON(r, &in)
+	h.stopAgent()
+	if err := Uninstall(in.RemoveData); err != nil {
+		jsonErr(w, err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+	if h.Quit != nil {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			h.Quit()
+		}()
+	}
 }

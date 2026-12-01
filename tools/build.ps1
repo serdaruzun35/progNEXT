@@ -29,7 +29,18 @@ go test ./...
 if ($LASTEXITCODE -ne 0) { throw "testler başarısız" }
 
 $ld = "-s -w -X prognext/internal/proto.Version=$version -X prognext/internal/update.PublicKeyHex=$pub"
-go build -trimpath -ldflags "$ld -H windowsgui" -o dist\ProgNEXT.exe .\cmd\prognext
+
+# İsteğe bağlı: istemciye gömülecek sunucu adresi ve parmak izi (varsayilan-sunucu.json).
+# Varsa kurulan istemciler hiçbir ayar yapmadan sunucuya bağlanır. Örnek: varsayilan-sunucu.ornek.json
+$ldClient = ""
+if (Test-Path varsayilan-sunucu.json) {
+  $vs = Get-Content varsayilan-sunucu.json -Raw | ConvertFrom-Json
+  if ($vs.server -notmatch '^[A-Za-z0-9.\-:\[\]]+$' -or $vs.pin -notmatch '^[A-Fa-f0-9: ]*$') { throw "varsayilan-sunucu.json geçersiz" }
+  $pin = ($vs.pin -replace '[: ]', '')
+  $ldClient = " -X prognext/internal/client.DefaultServer=$($vs.server) -X prognext/internal/client.DefaultPin=$pin"
+  Write-Host "İstemciye gömülü sunucu: $($vs.server)"
+}
+go build -trimpath -ldflags "$ld$ldClient -H windowsgui" -o dist\ProgNEXT.exe .\cmd\prognext
 if ($LASTEXITCODE -ne 0) { throw "ProgNEXT.exe derlenemedi" }
 go build -trimpath -ldflags "$ld" -o dist\ProgNEXTSunucu.exe .\cmd\server
 if ($LASTEXITCODE -ne 0) { throw "ProgNEXTSunucu.exe derlenemedi" }

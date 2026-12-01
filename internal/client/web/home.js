@@ -78,8 +78,40 @@ async function refresh() {
     $("#svcText").textContent += ` (servis sürümü ${me.service_version})`;
   }
   renderUpdate(state.update);
+  renderInstall(state.install);
   renderLists();
 }
+
+let installDismissed = false;
+function renderInstall(i) {
+  if (!i) return;
+  const show = !i.running_installed && !installDismissed;
+  $("#installBox").classList.toggle("hidden", !show);
+  if (i.installed && !i.running_installed) {
+    $("#installTitle").textContent = "Bu bilgisayarda kurulu bir ProgNEXT var" + (i.installed_version ? ` (sürüm ${i.installed_version})` : "");
+    $("#installText").textContent = `Şu an kurulu olmayan bir kopyayı çalıştırıyorsunuz (sürüm ${state.version}). Kurulu sürümü bununla değiştirebilirsiniz; ayarlar ve ID korunur.`;
+    $("#installBtn").textContent = "Kurulu sürümü bununla değiştir";
+  }
+  $("#uninstallBox").classList.toggle("hidden", !i.running_installed);
+  $("#installDir").textContent = "Kurulu: " + i.dir;
+}
+$("#installLater").addEventListener("click", () => { installDismissed = true; $("#installBox").classList.add("hidden"); });
+$("#installBtn").addEventListener("click", async () => {
+  $("#installErr").textContent = ""; $("#installBtn").disabled = true; $("#installBtn").textContent = "Kuruluyor…";
+  try {
+    await api("POST", "install", { desktop: $("#installDesktop").checked });
+    $("#installBtn").textContent = "Kuruldu, açılıyor…";
+  } catch (e) { $("#installErr").textContent = e.message; $("#installBtn").disabled = false; $("#installBtn").textContent = "Bu bilgisayara kur"; }
+});
+$("#uninstallBtn").addEventListener("click", async () => {
+  if (!confirm("ProgNEXT bu bilgisayardan kaldırılsın mı? Pencere kapanacak.")) return;
+  const removeData = confirm("Ayarlarınız da silinsin mi?\n\nTamam: sunucu adresi, son bağlantılar, bu bilgisayarın geçici ID'si ve günlükler silinir.\nİptal: ayarlar korunur, yeniden kurulumda aynen kullanılır.");
+  let note = "";
+  if (state.me.service !== "yok") note = "\n\nGözetimsiz erişim servisi ayrıca kurulu; o çalışmaya devam eder (Gözetimsiz erişim → Kaldır ile kaldırılır).";
+  if (note && !confirm("Dikkat:" + note + "\n\nDevam edilsin mi?")) return;
+  try { await api("POST", "uninstall", { remove_data: removeData }); document.body.innerHTML = "<p style='padding:24px'>ProgNEXT kaldırıldı. Bu pencere kapanıyor…</p>"; }
+  catch (e) { alert(e.message); }
+});
 
 function renderUpdate(u) {
   if (!u) return;

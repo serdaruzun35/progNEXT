@@ -7,6 +7,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"prognext/internal/netx"
 )
 
 type Recent struct {
@@ -30,6 +32,13 @@ type Config struct {
 	path string
 }
 
+// DefaultServer / DefaultPin derleme sırasında gömülebilir (toolsuild.ps1 + varsayilan-sunucu.json).
+// Kullanıcı Ayarlar'da sunucu girmemişse bunlar kullanılır; böylece istemci kurulur kurulmaz bağlanır.
+var (
+	DefaultServer = ""
+	DefaultPin    = ""
+)
+
 func ConfigPath() string {
 	d, err := os.UserConfigDir()
 	if err != nil {
@@ -48,6 +57,9 @@ func LoadConfig() *Config {
 	}
 	if c.ClientName == "" {
 		c.ClientName, _ = os.Hostname()
+	}
+	if c.Server == "" && DefaultServer != "" {
+		c.Server, c.Pin = DefaultServer, netx.NormalizeFP(DefaultPin)
 	}
 	return c
 }

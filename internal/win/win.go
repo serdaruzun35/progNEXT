@@ -228,3 +228,20 @@ func CurrentSession() uint32 {
 
 // uptr Win32'nin döndürdüğü adresi işaretçiye çevirir (go vet uyarısı olmadan).
 func uptr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
+
+var pMessageBoxW = user32.NewProc("MessageBoxW")
+
+// MessageBox basit bir Windows ileti kutusu gösterir. yesNo=true ise Evet=true döner.
+func MessageBox(title, text string, yesNo bool, warn bool) bool {
+	t, _ := windows.UTF16PtrFromString(title)
+	m, _ := windows.UTF16PtrFromString(text)
+	var flags uintptr = 0x40 // MB_ICONINFORMATION
+	if warn {
+		flags = 0x30 // MB_ICONWARNING
+	}
+	if yesNo {
+		flags |= 0x4 // MB_YESNO
+	}
+	r, _, _ := pMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|0x10000 /*MB_SETFOREGROUND*/)
+	return r == 6 || (!yesNo && r == 1) // IDYES / IDOK
+}

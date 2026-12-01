@@ -72,6 +72,11 @@ func main() {
 		runHelper(args)
 	case "service":
 		runService(args)
+	case "kur", "install":
+		logTo("istemci")
+		runInstall(args)
+	case "kaldir", "uninstall":
+		runUninstall(args)
 	case "-h", "--help", "help", "/?":
 		fmt.Println("ProgNEXT — kullanım: ProgNEXT.exe [view|service install|service uninstall|service password]")
 	default:
@@ -93,8 +98,9 @@ func runHome() {
 		return
 	}
 	update.CleanupOld()
+	client.RefreshRegistration()
 	cfg := client.LoadConfig()
-	h := &client.Home{Cfg: cfg, Restart: restartSelf}
+	h := &client.Home{Cfg: cfg, Restart: restartSelf, Quit: quitSelf}
 	h.Start()
 	base, err := client.Serve(h.Handler())
 	if err != nil {
