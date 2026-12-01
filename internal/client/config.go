@@ -40,6 +40,8 @@ type Config struct {
 // Sıfır değerler varsayılan davranıştır.
 type Options struct {
 	Theme         string `json:"theme,omitempty"`           // "" (sisteme uy) | "light" | "dark"
+	Codec         string `json:"codec,omitempty"`           // görüntü kodlayıcı: "" (otomatik: H.264 varsa) | "h264" | "jpeg"
+	NoP2P         bool   `json:"no_p2p,omitempty"`          // giden bağlantılarda doğrudan (P2P) yolu deneme, hep röle
 	Lang          string `json:"lang,omitempty"`            // "" (Windows diline uy) | "tr" | "en"
 	NoUpdateCheck bool   `json:"no_update_check,omitempty"` // başlangıçta güncelleme denetleme
 	AutoUpdate    bool   `json:"auto_update,omitempty"`     // yeni sürümü sormadan kur

@@ -66,11 +66,12 @@ func InProcessHandler(cfg *Config, lock *Lockout, tempCreds func() []Cred, confi
 			report(false, "çok fazla hatalı deneme, geçici kilit")
 			return
 		}
-		conn, err := DialRelay(ctx, cfg, in.Session, in.Token)
+		relay, err := DialRelay(ctx, cfg, in.Session, in.Token)
 		if err != nil {
 			report(false, "röle: "+err.Error())
 			return
 		}
+		conn := sessionTransport(ctx, relay, in, cancel)
 		pol, perm, secret := cfg.Policy, cfg.Creds(), cfg.TOTPSecret
 		if fresh, err := LoadConfig(cfg.Path()); err == nil {
 			pol, perm, secret = fresh.Policy, fresh.Creds(), fresh.TOTPSecret
@@ -136,6 +137,14 @@ func ServiceHandler(lock *Lockout) func(context.Context, Incoming, func(bool, st
 
 		args := fmt.Sprintf(`helper --session %s --token %s --result "%s" --client "%s" --ip %s`,
 			in.Session, in.Token, result, sanitizeArg(in.ClientName), sanitizeArg(in.ClientIP))
+		// Doğrudan bağlantı mümkünse röleyi servis açar ve yardımcıya yerel köprüyle bağlar
+		if in.Direct != nil && in.DirectToken != "" {
+			if b, err := startBridge(ctx, in); err == nil {
+				args += fmt.Sprintf(` --bridge %s --bridge-token %s`, b.addr, b.token)
+			} else {
+				log.Printf("köprü kurulamadı, yardımcı röleye bağlanacak: %v", err)
+			}
+		}
 		pi, err := win.StartInSession(sess, exe, args)
 		if err != nil {
 			log.Printf("yardımcı başlatılamadı: %v", err)
@@ -213,7 +222,7 @@ func sanitizeArg(s string) string {
 }
 
 // RunHelper servis tarafından başlatılan yardımcı sürecin ana işlevi.
-func RunHelper(session, token, resultFile, clientName, clientIP string) error {
+func RunHelper(session, token, resultFile, clientName, clientIP, bridge, bridgeToken string) error {
 	win.SetDPIAware()
 	cfg, err := LoadConfig(ServiceConfigPath())
 	if err != nil {
@@ -221,10 +230,21 @@ func RunHelper(session, token, resultFile, clientName, clientIP string) error {
 	}
 	writeResult := func(s string) { os.WriteFile(resultFile, []byte(s), 0600) }
 	ctx := context.Background()
-	conn, err := DialRelay(ctx, cfg, session, token)
-	if err != nil {
-		writeResult("fail:röle: " + err.Error())
-		return err
+	var conn SessionConn
+	if bridge != "" {
+		mc, err := dialBridge(ctx, bridge, bridgeToken)
+		if err != nil {
+			writeResult("fail:köprü: " + err.Error())
+			return err
+		}
+		conn = mc
+	} else {
+		rc, err := DialRelay(ctx, cfg, session, token)
+		if err != nil {
+			writeResult("fail:röle: " + err.Error())
+			return err
+		}
+		conn = rc
 	}
 	return RunSession(ctx, conn, cfg.Key(), SessionOpts{
 		Creds:      CredsFor(cfg.Policy, nil, cfg.Creds()), // serviste tek seferlik parola yok

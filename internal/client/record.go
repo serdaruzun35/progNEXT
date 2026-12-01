@@ -50,6 +50,7 @@ func (v *Viewer) startRecording() {
 		return r
 	}, firstNonEmpty(v.peerName, v.TargetID))
 	v.rec = rec.Start(filepath.Join(dir, time.Now().Format("2006-01-02_15-04-05")+"_"+name+".avi"))
+	go v.sendSettings() // kayıt JPEG karelerinden yapılır: H.264 kullanılıyorsa JPEG'e geç
 	v.toUI(uiMsg{"t": "rec", "on": true})
 	// karşı taraf bilgilendirilir: ekranında "Oturum kaydediliyor" bandı çıkar
 	v.sendJSON(proto.TRecordNotice, proto.RecordNotice{On: true})
@@ -66,6 +67,7 @@ func (v *Viewer) stopRecording() {
 		return
 	}
 	v.sendJSON(proto.TRecordNotice, proto.RecordNotice{On: false})
+	go v.sendSettings() // kayıt bitti: tercih edilen kodlayıcıya dön
 	v.toUI(uiMsg{"t": "rec", "on": false})
 	path, err := r.Stop()
 	if err != nil {

@@ -136,8 +136,10 @@ func runHelper(args []string) {
 	result := fs.String("result", "", "")
 	clientName := fs.String("client", "", "")
 	ip := fs.String("ip", "", "")
+	bridge := fs.String("bridge", "", "")
+	bridgeToken := fs.String("bridge-token", "", "")
 	fs.Parse(args)
-	if err := agent.RunHelper(*session, *token, *result, *clientName, *ip); err != nil {
+	if err := agent.RunHelper(*session, *token, *result, *clientName, *ip, *bridge, *bridgeToken); err != nil {
 		log.Printf("yardımcı: %v", err)
 		os.Exit(1)
 	}

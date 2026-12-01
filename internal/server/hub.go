@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ type deviceConn struct {
 	conn *websocket.Conn
 	send chan srvproto.Msg
 	done chan struct{}
+	// doğrudan (P2P) bağlantı adayları: ajanın bildirdiği yerel adresler + sunucunun gördüğü IP
+	direct []string
 }
 
 type pending struct {
@@ -144,7 +147,7 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dc := &deviceConn{id: dev.ID, conn: c, send: make(chan srvproto.Msg, 16), done: make(chan struct{})}
+	dc := &deviceConn{id: dev.ID, conn: c, send: make(chan srvproto.Msg, 16), done: make(chan struct{}), direct: directCandidates(hello.Direct, ip)}
 	s.mu.Lock()
 	if old := s.online[dev.ID]; old != nil {
 		old.conn.Close(websocket.StatusGoingAway, "başka bağlantı açıldı")
@@ -307,8 +310,13 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		s.DB.LogEnd(p.logID)
 	}()
 
+	// İstemci doğrudan bağlantıyı destekliyor ve ajan adres bildirdiyse bir kerelik bilet
+	directToken := ""
+	if r.URL.Query().Get("p2p") == "1" && len(dc.direct) > 0 {
+		directToken = hex.EncodeToString(e2e.RandomBytes(16))
+	}
 	select {
-	case dc.send <- srvproto.Msg{Type: "incoming", Session: sid, Token: p.token, ClientIP: ip, ClientName: clientName, ClientUser: username, WTS: wtsParam(r)}:
+	case dc.send <- srvproto.Msg{Type: "incoming", Session: sid, Token: p.token, ClientIP: ip, ClientName: clientName, ClientUser: username, WTS: wtsParam(r), DirectToken: directToken}:
 	case <-time.After(5 * time.Second):
 		s.DB.LogStatus(p.logID, "hata", "cihaza ulaşılamadı")
 		c.Close(websocket.StatusTryAgainLater, "cihaza ulaşılamadı")
@@ -327,7 +335,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ac.CloseNow()
 
-	peer, _ := json.Marshal(srvproto.Msg{Type: "peer", PubKey: dev.PubKey, Hostname: dev.Hostname, ID: dev.ID})
+	pm := srvproto.Msg{Type: "peer", PubKey: dev.PubKey, Hostname: dev.Hostname, ID: dev.ID}
+	if directToken != "" {
+		pm.Direct, pm.DirectToken = dc.direct, directToken
+	}
+	peer, _ := json.Marshal(pm)
 	if err := c.Write(ctx, websocket.MessageText, peer); err != nil {
 		return
 	}
@@ -510,4 +522,31 @@ func peerName(p *pending) string {
 		n += p.user
 	}
 	return n
+}
+
+// directCandidates ajanın bildirdiği adresleri doğrular (en fazla 8, host:port) ve sunucunun
+// gördüğü (genel) IP'yi aynı portla sona ekler (port yönlendirmesi yapılmışsa işe yarar).
+func directCandidates(list []string, seenIP string) []string {
+	var out []string
+	port := ""
+	for _, a := range list {
+		h, p, err := net.SplitHostPort(a)
+		if err != nil || net.ParseIP(h) == nil || len(out) >= 8 {
+			continue
+		}
+		if n, err := strconv.Atoi(p); err != nil || n <= 0 || n > 65535 {
+			continue
+		}
+		if port == "" {
+			port = p
+		}
+		out = append(out, net.JoinHostPort(h, p))
+	}
+	if port != "" && net.ParseIP(seenIP) != nil {
+		pub := net.JoinHostPort(seenIP, port)
+		if !slices.Contains(out, pub) {
+			out = append(out, pub)
+		}
+	}
+	return out
 }

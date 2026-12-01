@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const canvas = $("#screen"), ctx2d = canvas.getContext("2d", { alpha: false });
 const stage = $("#stage"), rcursor = $("#rcursor");
 let ws, connected = false, closed = false, screens = [], screenIdx = 0, remoteW = 0, remoteH = 0;
-let frames = 0, bytes = 0, lastStat = performance.now();
+let frames = 0, bytes = 0, lastStat = performance.now(), captureMethod = "", codecName = "", connKind = "";
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -30,7 +30,11 @@ function connect() {
   ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/view\.html.*$/, "ws"));
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => {
-    if (typeof ev.data !== "string") { if (new Uint8Array(ev.data, 0, 1)[0] === 103) playAudio(ev.data); else onVideo(ev.data); return; }
+    if (typeof ev.data !== "string") {
+      const t = new Uint8Array(ev.data, 0, 1)[0];
+      if (t === 103) playAudio(ev.data); else if (t === 104) onH264(ev.data); else onVideo(ev.data);
+      return;
+    }
     const m = JSON.parse(ev.data);
     switch (m.t) {
       case "status": overlay(m.text); break;
@@ -41,6 +45,7 @@ function connect() {
         setTitle("ProgNEXT – " + (m.host || m.id));
         setScreens(m.screens);
         localPath = m.local_home ? m.local_home + "\\Desktop" : "";
+        connKind = m.direct ? "P2P" : "Röle";
         applyOptions(m.opt || {}, m.perms || { input: true, clipboard: true, files: true }, m.clip_on !== false);
         sendSettings();
         if (perms.audio) send({ t: "audio", on: !muted });
@@ -50,6 +55,8 @@ function connect() {
         setScreens(m.screens);
         $("#desk").classList.toggle("hidden", !m.desktop || m.desktop.toLowerCase() === "default");
         $("#desk").textContent = m.desktop === "Winlogon" ? "Güvenli masaüstü" : m.desktop;
+        captureMethod = m.capture || "";
+        codecName = m.codec || codecName;
         break;
       case "closed":
         closed = true; connected = false;
@@ -97,7 +104,12 @@ function setScreens(list) {
 }
 function sendSettings() {
   // Kare hızı ana penceredeki Ayarlar'dan gelir (arka uç ekler); 0 = otomatik
-  send({ t: "settings", screen: screenIdx, quality: +$("#qualSel").value });
+  send({ t: "settings", screen: screenIdx, quality: +$("#qualSel").value, codec: wantCodec() });
+}
+// Kodlayıcı: Ayarlar → Görüntüle → Varsayılan Kodlayıcı ("" otomatik). H.264 yalnızca bu pencere çözebiliyorsa.
+function wantCodec() {
+  const pref = (typeof opt !== "undefined" && opt.codec) || "";
+  return pref !== "jpeg" && h264OK ? "h264" : "jpeg";
 }
 $("#screenSel").addEventListener("change", (e) => { screenIdx = +e.target.value; sendSettings(); });
 $("#qualSel").addEventListener("change", sendSettings);
@@ -212,7 +224,7 @@ stage.addEventListener("scroll", () => drawCursor(...lastCursor));
 
 setInterval(() => {
   const now = performance.now(), dt = (now - lastStat) / 1000;
-  if (connected) $("#stats").textContent = `${(frames / dt).toFixed(0)} kare/sn · ${(bytes * 8 / dt / 1e6).toFixed(1)} Mbit/sn`;
+  if (connected) $("#stats").textContent = `${(frames / dt).toFixed(0)} kare/sn · ${(bytes * 8 / dt / 1e6).toFixed(1)} Mbit/sn` + (codecName ? " · " + codecName : "") + (captureMethod ? " · " + captureMethod : "") + (connKind ? " · " + connKind : "");
   frames = 0; bytes = 0; lastStat = now;
 }, 1000);
 
@@ -661,3 +673,54 @@ placeFtb();
 updateMute();
 // Sabit değilse açıldıktan kısa süre sonra gizle
 setTimeout(() => { if (!pinned && !ftb.matches(":hover")) setCollapsed(true); }, 2500);
+
+// ---- H.264 (WebCodecs) ----
+// Ajan H.264 Annex B kareleri gönderir; tarayıcının (WebView2) donanım hızlandırmalı çözücüsü çözer.
+// Çözücü hata verirse veya ilk kare anahtar kare değilse yeniden anahtar kare istenir.
+var h264OK = false, vdec = null, vdecNeedKey = true;
+const h264Pending = new Map(); // seq → imleç
+const H264_CONFIG = { codec: "avc1.42E033", optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" };
+(async () => {
+  try {
+    if (typeof VideoDecoder !== "undefined") {
+      const r = await VideoDecoder.isConfigSupported(H264_CONFIG);
+      h264OK = !!r.supported;
+      if (!h264OK) { const r2 = await VideoDecoder.isConfigSupported({ codec: "avc1.42E033" }); h264OK = !!r2.supported; if (h264OK) delete H264_CONFIG.hardwareAcceleration; }
+    }
+  } catch { h264OK = false; }
+  if (connected) sendSettings();
+})();
+function newDecoder() {
+  if (vdec) { try { vdec.close(); } catch {} }
+  h264Pending.clear();
+  vdecNeedKey = true;
+  vdec = new VideoDecoder({
+    output: (frame) => {
+      const seq = frame.timestamp, cur = h264Pending.get(seq) || { cx: -1, cy: -1 };
+      h264Pending.delete(seq);
+      const w = frame.displayWidth, h = frame.displayHeight;
+      if (w !== remoteW || h !== remoteH) { remoteW = canvas.width = w; remoteH = canvas.height = h; layoutCanvas(); }
+      ctx2d.drawImage(frame, 0, 0);
+      frame.close();
+      drawCursor(cur.cx, cur.cy);
+      send({ t: "ack", seq });
+    },
+    error: () => { vdec = null; vdecNeedKey = true; h264Pending.clear(); send({ t: "refresh" }); },
+  });
+  vdec.configure(H264_CONFIG);
+}
+function onH264(buf) {
+  const dv = new DataView(buf);
+  const seq = dv.getUint32(1, true);
+  const cx = dv.getInt16(9, true), cy = dv.getInt16(11, true), key = (dv.getUint8(13) & 1) === 1;
+  frames++; bytes += buf.byteLength;
+  if (!vdec || vdec.state === "closed") newDecoder();
+  if (vdecNeedKey && !key) { send({ t: "ack", seq }); send({ t: "refresh" }); return; }
+  vdecNeedKey = false;
+  h264Pending.set(seq, { cx, cy });
+  try {
+    vdec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: seq, data: new Uint8Array(buf, 14) }));
+  } catch {
+    h264Pending.delete(seq); send({ t: "ack", seq }); vdec = null; send({ t: "refresh" });
+  }
+}

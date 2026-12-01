@@ -38,6 +38,10 @@ type Msg struct {
 	OK         bool   `json:"ok,omitempty"`
 	Error      string `json:"error,omitempty"`
 
+	// Doğrudan (P2P) bağlantı: hello'da ajanın yerel adresleri; incoming / peer'de bir kerelik bilet
+	Direct      []string `json:"direct,omitempty"`
+	DirectToken string   `json:"direct_token,omitempty"`
+
 	// event: oturum sırasında olan, panel günlüğüne yazılacak olay (ör. dosya aktarımı)
 	Kind   string `json:"kind,omitempty"`
 	Action string `json:"action,omitempty"`

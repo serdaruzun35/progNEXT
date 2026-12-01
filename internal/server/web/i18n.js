@@ -281,11 +281,16 @@
     "Uzak ekranı video (AVI) olarak kaydeder. Karşı tarafın ekranında \"kaydediliyor\" uyarısı çıkar. Tıklayın: başlat": "Records the remote screen as video (AVI). A \"recording\" warning appears on the other side's screen. Click: start",
     "Karşı taraf oturumun kaydedilmesine izin vermiyor.": "The other side does not allow recording this session.", "Karşı taraf oturumun kaydedilmesine izin vermiyor": "The other side does not allow recording this session",
     "Kayıt izni yok": "Recording not allowed",
+    "Doğrudan IP Erişimini Etkinleştir (aynı ağdan P2P bağlantı, TCP 21118)": "Enable direct IP access (P2P from the same network, TCP 21118)",
+    "Doğrudan bağlantı (P2P)": "Direct connection (P2P)", "Röle": "Relay", "Doğrudan bağlantı deneniyor…": "Trying direct connection…",
+    "Mümkünse doğrudan bağlan (aynı ağdaki bilgisayarlara röle yerine)": "Connect directly when possible (instead of relay, for computers on the same network)",
+    "Karşı taraf aynı yerel ağdaysa (veya VPN / port yönlendirmesiyle erişilebiliyorsa) görüntü sunucu üzerinden değil doğrudan gider; daha hızlıdır ve sunucuya yük bindirmez. Bağlantı yine uçtan uca şifrelidir, parola ve sunucu kayıtları aynen geçerlidir. Doğrudan bağlanılamazsa kendiliğinden röle kullanılır.": "If the other computer is on the same local network (or reachable via VPN / port forwarding), the image goes directly instead of through the server: faster and no load on the server. The connection is still end-to-end encrypted; password and server logs apply as usual. If a direct connection is not possible, the relay is used automatically.",
+    "Otomatik ve H264: karşı taraf ve bu bilgisayar destekliyorsa H.264 video kullanılır (çok daha az bant genişliği); desteklenmiyorsa veya oturum kaydedilirken JPEG kullanılır.": "Automatic and H264: H.264 video is used if both computers support it (far less bandwidth); otherwise, or while recording the session, JPEG is used.",
   };
   // Değişken içeren iletiler
   const PAT = [
     [/^Ekran (\d+)( \(birincil\))?( · .*)?$/, (m, n, p, r) => `Monitor ${n}${p ? " (primary)" : ""}${r || ""}`],
-    [/^(\d+) kare\/sn · (.*) Mbit\/sn$/, (m, a, b) => `${a} fps · ${b} Mbit/s`],
+    [/^(\d+) kare\/sn · ([\d.]+) Mbit\/sn( · .*)?$/, (m, a, b, c) => `${a} fps · ${b} Mbit/s${(c || "").replace("Röle", "Relay")}`],
     [/^Özel \((\d+)\)$/, (m, n) => `Custom (${n})`],
     [/^(\d+) gün önce$/, (m, n) => `${n} days ago`],
     [/^(\d+) dk önce$/, (m, n) => `${n} min ago`],

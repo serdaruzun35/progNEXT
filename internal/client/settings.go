@@ -138,6 +138,9 @@ func (h *Home) apiPrefsClient(w http.ResponseWriter, r *http.Request) {
 		if in.Opt.Lang != "tr" && in.Opt.Lang != "en" {
 			in.Opt.Lang = ""
 		}
+		if in.Opt.Codec != "h264" && in.Opt.Codec != "jpeg" {
+			in.Opt.Codec = ""
+		}
 	}
 	proxyChanged := false
 	h.Cfg.Update(func(c *Config) {

@@ -86,7 +86,15 @@ func TestEndToEnd(t *testing.T) {
 	if v.Frames() < 2 {
 		t.Fatalf("yeterli kare gelmedi (%d); olaylar: %v", v.Frames(), v.Events())
 	}
-	t.Logf("%d kare alındı", v.Frames())
+	method := "?"
+	for _, e := range v.Events() {
+		if strings.Contains(e, `"capture":"DirectX"`) {
+			method = "DirectX"
+		} else if strings.Contains(e, `"capture":"GDI"`) && method == "?" {
+			method = "GDI"
+		}
+	}
+	t.Logf("%d kare alındı, yakalama: %s", v.Frames(), method)
 
 	// Uzak dosya listesi
 	v.Command(`{"t":"ls","side":"remote","path":"","req":7}`)

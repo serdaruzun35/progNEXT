@@ -48,6 +48,10 @@ type Viewer struct {
 	early [][]byte
 
 	frames       atomic.Int64
+	h264Frames   atomic.Int64
+	direct       atomic.Bool // oturum doğrudan (P2P) bağlantı üzerinden mi
+	directAddr   string
+	videoBytes   atomic.Int64
 	clipOn       atomic.Bool
 	clipSeq      atomic.Uint32
 	clip         clipState
@@ -61,6 +65,7 @@ type Viewer struct {
 
 	setMu        sync.Mutex
 	lastScreen   int
+	lastCodec    string // arayüzün istediği kodlayıcı ("h264" / "jpeg")
 	lastQuality  int
 	settingsSent bool
 	sentFPS      atomic.Int32
@@ -103,6 +108,13 @@ func (v *Viewer) toUIBinary(b []byte) error {
 
 // Frames alınan video karesi sayısı.
 func (v *Viewer) Frames() int64 { return v.frames.Load() }
+
+// H264Frames gelen H.264 kare sayısı; VideoBytes gelen görüntü verisi (bayt). Sınamalar içindir.
+func (v *Viewer) H264Frames() int64 { return v.h264Frames.Load() }
+func (v *Viewer) VideoBytes() int64 { return v.videoBytes.Load() }
+
+// Direct oturum doğrudan (P2P) bağlantı üzerinden mi.
+func (v *Viewer) Direct() bool { return v.direct.Load() }
 
 // Events arayüz bağlanmadan biriken olaylar (test/teşhis için).
 func (v *Viewer) Events() []string {
@@ -182,6 +194,9 @@ func (v *Viewer) connect() error {
 	h.Set("X-Client-Name", cfg.ClientName)
 	dctx, cancel := context.WithTimeout(v.ctx, 20*time.Second)
 	q := url.Values{"target": {v.TargetID}}
+	if !v.Cfg.Opt.NoP2P {
+		q.Set("p2p", "1")
+	}
 	if v.WTS != 0 {
 		q.Set("wts", strconv.FormatUint(uint64(v.WTS), 10))
 	}
@@ -210,8 +225,30 @@ func (v *Viewer) connect() error {
 			v.TargetID, e2e.Fingerprint(known), e2e.Fingerprint(peer.PubKey))
 	}
 	v.peerName = peer.Hostname
+	// Doğrudan (P2P) yol: aynı ağdaysa röle yerine doğrudan bağlan. Röle açık kalır (oturumun
+	// bitişini ve sunucu günlüğünü o belirler); başarısız olursa röle kullanılır.
+	var transport e2e.Transport = conn
+	v.direct.Store(false)
+	if len(peer.Direct) > 0 && peer.DirectToken != "" {
+		v.status("Doğrudan bağlantı deneniyor…")
+		if dc, addr, err := netx.DialDirect(wctx, peer.Direct, peer.DirectToken, 1500*time.Millisecond); err == nil {
+			transport = dc
+			v.direct.Store(true)
+			v.directAddr = addr
+			go func() { // röle kapanınca (karşı taraf / sunucu kesti) oturumu bitir
+				for {
+					if _, err := conn.ReadMsg(v.ctx); err != nil {
+						dc.Close()
+						v.cancel()
+						return
+					}
+				}
+			}()
+			go func() { <-v.ctx.Done(); dc.Close() }()
+		}
+	}
 	v.status("Şifreli kanal kuruluyor…")
-	ch, err := e2e.ClientHandshake(wctx, conn, ed25519.PublicKey(peer.PubKey))
+	ch, err := e2e.ClientHandshake(wctx, transport, ed25519.PublicKey(peer.PubKey))
 	if err != nil {
 		return err
 	}
@@ -290,7 +327,7 @@ func (v *Viewer) connect() error {
 	name := v.peerName
 	cfg.AddRecent(v.TargetID, name)
 	home, _ := os.UserHomeDir()
-	v.toUI(uiMsg{"t": "auth", "screens": res.Screens, "service": res.Service, "host": chal.Hostname, "id": v.TargetID,
+	v.toUI(uiMsg{"t": "auth", "direct": v.direct.Load(), "screens": res.Screens, "service": res.Service, "host": chal.Hostname, "id": v.TargetID,
 		"version": chal.Version, "fingerprint": e2e.Fingerprint(peer.PubKey), "local_home": home,
 		"perms": v.perms, "clip_on": v.clipOn.Load(), "opt": map[string]any{
 			"scale": v.opt.ViewStyle, "scroll": v.opt.ScrollStyle, "quality": v.opt.QualityValue(),
@@ -329,6 +366,7 @@ func (v *Viewer) readLoop() error {
 		}
 		switch t {
 		case proto.TVideo:
+			v.videoBytes.Add(int64(len(m)))
 			if r := v.recorder(); r != nil {
 				recordTiles(r, body)
 			}
@@ -336,6 +374,12 @@ func (v *Viewer) readLoop() error {
 				// arayüz yoksa kareyi onayla ki akış durmasın
 				hdr, _ := proto.DecodeVideoHeader(body)
 				v.sendJSON(proto.TFrameAck, proto.FrameAck{Seq: hdr.Seq})
+			}
+		case proto.TVideoH264:
+			v.h264Frames.Add(1)
+			v.videoBytes.Add(int64(len(m)))
+			if err := v.toUIBinary(m); err != nil && len(body) >= 4 {
+				v.sendJSON(proto.TFrameAck, proto.FrameAck{Seq: binary.LittleEndian.Uint32(body)})
 			}
 		case proto.TAudio:
 			v.toUIBinary(m) // arayüz Web Audio ile çalar
@@ -353,7 +397,7 @@ func (v *Viewer) readLoop() error {
 		case proto.TInfo:
 			var i proto.Info
 			if json.Unmarshal(body, &i) == nil {
-				v.toUI(uiMsg{"t": "info", "screens": i.Screens, "desktop": i.Desktop})
+				v.toUI(uiMsg{"t": "info", "screens": i.Screens, "desktop": i.Desktop, "capture": i.Capture, "codec": i.Codec})
 			}
 		case proto.TClipFiles:
 			var c proto.ClipFiles
@@ -471,6 +515,7 @@ func (v *Viewer) clipboardLoop() {
 // ---- Arayüzden gelen komutlar ----
 
 type uiCmd struct {
+	Codec   string `json:"codec"`
 	T       string `json:"t"`
 	X       int    `json:"x"`
 	Y       int    `json:"y"`
@@ -512,7 +557,7 @@ func (v *Viewer) handleUI(c uiCmd) {
 		v.sendJSON(proto.TFrameAck, proto.FrameAck{Seq: c.Seq})
 	case "settings":
 		v.setMu.Lock()
-		v.lastScreen, v.lastQuality, v.settingsSent = c.Screen, c.Quality, true
+		v.lastScreen, v.lastQuality, v.lastCodec, v.settingsSent = c.Screen, c.Quality, c.Codec, true
 		v.setMu.Unlock()
 		v.sendSettings()
 	case "refresh":
@@ -728,8 +773,11 @@ func (v *Viewer) sendSettings() {
 		fps = 0
 	}
 	v.setMu.Lock()
-	st := proto.Settings{Screen: v.lastScreen, Quality: v.lastQuality, FPS: fps}
+	st := proto.Settings{Screen: v.lastScreen, Quality: v.lastQuality, FPS: fps, Codec: v.lastCodec}
 	v.setMu.Unlock()
+	if v.recorder() != nil {
+		st.Codec = "jpeg" // oturum kaydı JPEG karelerinden yapılır
+	}
 	v.sentFPS.Store(int32(fps))
 	v.sendJSON(proto.TSettings, st)
 }

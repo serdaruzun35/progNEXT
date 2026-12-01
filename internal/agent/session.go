@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -18,7 +19,6 @@ import (
 	"prognext/internal/codec"
 	"prognext/internal/e2e"
 	"prognext/internal/filexfer"
-	"prognext/internal/netx"
 	"prognext/internal/proto"
 	"prognext/internal/rec"
 	"prognext/internal/totp"
@@ -44,7 +44,7 @@ type SessionOpts struct {
 }
 
 // RunSession röle bağlantısı üzerinde oturumu yürütür; bitince döner.
-func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o SessionOpts) error {
+func RunSession(ctx context.Context, conn SessionConn, key ed25519.PrivateKey, o SessionOpts) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer conn.Close()
@@ -222,6 +222,10 @@ type session struct {
 	blocked       bool // yalnızca masaüstü iş parçacığı
 	privacy       win.Privacy
 	terms         terminals
+	wantH264      atomic.Bool // izleyici H.264 çözebiliyor ve istiyor
+	infoMu        sync.Mutex
+	info          proto.Info // son gönderilen ekran bilgisi (kodlayıcı adı dahil)
+	dxgiErr       string     // son DirectX hatası (günlüğe bir kez yazılır)
 	in            Incoming
 	banner        win.Banner
 	bannerOff     bool                              // sınamalarda bant gösterilmez
@@ -336,6 +340,7 @@ func (s *session) readLoop() error {
 				if st.Screen >= 0 && int32(st.Screen) != s.screen.Load() {
 					s.screen.Store(int32(st.Screen))
 				}
+				s.wantH264.Store(st.Codec == "h264")
 				s.refresh.Store(true)
 			}
 		case proto.TRefresh:
@@ -768,10 +773,36 @@ type frameJob struct {
 
 // desktopLoop'a ait durum (yalnız o iş parçacığından erişilir)
 type deskState struct {
-	dt   win.DesktopTracker
-	cap  *win.Capturer
-	mons []win.Monitor
-	mon  win.Monitor
+	dt     win.DesktopTracker
+	cap    frameSource
+	method string // "DirectX" | "GDI"
+	mons   []win.Monitor
+	mon    win.Monitor
+}
+
+// frameSource ekran yakalayıcı (DXGI veya GDI).
+type frameSource interface {
+	Capture() ([]byte, error)
+	Close()
+}
+
+// openCapture önce DirectX (DXGI Desktop Duplication), olmazsa GDI yakalayıcı açar.
+func (s *session) openCapture(m win.Monitor) (frameSource, string, error) {
+	if !s.pol.NoDXGI {
+		c, err := win.NewDXGICapturer(m.X, m.Y, m.W, m.H)
+		if err == nil {
+			return c, "DirectX", nil
+		}
+		if s.dxgiErr != err.Error() {
+			s.dxgiErr = err.Error()
+			log.Printf("DirectX yakalama kullanılamıyor, GDI'ya geçiliyor: %v", err)
+		}
+	}
+	c, err := win.NewCapturer(m.X, m.Y, m.W, m.H)
+	if err != nil {
+		return nil, "", err
+	}
+	return c, "GDI", nil
 }
 
 func (s *session) applyMouse(ev proto.Mouse) {
@@ -857,16 +888,16 @@ func (s *session) desktopLoop() {
 				ds.cap.Close()
 				ds.cap = nil
 			}
-			c, err := win.NewCapturer(ds.mon.X, ds.mon.Y, ds.mon.W, ds.mon.H)
+			c, method, err := s.openCapture(ds.mon)
 			if err != nil {
 				log.Printf("yakalayıcı: %v", err)
 				reinit = true
 				timer.Reset(time.Second)
 				continue
 			}
-			ds.cap = c
+			ds.cap, ds.method = c, method
 			resetNext = true
-			s.sendJSON(proto.TInfo, proto.Info{Screens: toScreens(ds.mons), Desktop: ds.dt.Name})
+			s.setInfo(proto.Info{Screens: toScreens(ds.mons), Desktop: ds.dt.Name, Capture: method})
 		}
 		if s.refresh.Swap(false) {
 			resetNext = true
@@ -923,10 +954,37 @@ func sameMonitors(a, b []win.Monitor) bool {
 }
 
 func (s *session) encodeLoop(jobs <-chan frameJob) {
+	runtime.LockOSThread() // H.264 kodlayıcı (COM) aynı iş parçacığında kalmalı
+	defer runtime.UnlockOSThread()
 	var enc codec.Encoder
 	var seq uint32
 	lastCX, lastCY := -2, -2
+	hs := &h264State{}
+	defer hs.close()
+	lastCodec := ""
 	for j := range jobs {
+		// H.264: izleyici istiyorsa ve kodlayıcı açılabiliyorsa
+		if s.wantH264.Load() && !hs.failed {
+			sent, err := s.encodeH264(hs, j, &seq, &lastCX, &lastCY, lastCodec != "H.264")
+			if err == nil {
+				if lastCodec != "H.264" {
+					lastCodec = "H.264"
+					s.setCodecName(lastCodec)
+				}
+				enc.Reset() // JPEG'e dönülürse tam kare gönderilsin
+				_ = sent
+				continue
+			}
+			log.Printf("H.264 kullanılamıyor, JPEG'e dönülüyor: %v", err)
+			hs.failed = true
+			hs.close()
+			j.reset = true
+		}
+		if lastCodec != "JPEG" {
+			lastCodec = "JPEG"
+			j.reset = true
+			s.setCodecName(lastCodec)
+		}
 		if j.reset {
 			enc.Reset()
 		}
@@ -977,4 +1035,117 @@ func incomingRecordPath(service bool, client string) (string, error) {
 		return r
 	}, firstNonEmpty(client, "bilinmeyen"))
 	return filepath.Join(dir, time.Now().Format("2006-01-02_15-04-05")+"_"+name+".avi"), nil
+}
+
+// ---- H.264 ----
+
+type h264State struct {
+	enc     *win.H264Encoder
+	w, h    int
+	quality int
+	prev    []byte
+	failed  bool
+}
+
+func (hs *h264State) close() {
+	if hs.enc != nil {
+		hs.enc.Close()
+		hs.enc = nil
+	}
+	hs.prev = nil
+}
+
+// h264Bitrate görüntü kalitesine ve çözünürlüğe göre bit hızı (1080p: düşük 1,5 / dengeli 3 / yüksek 6 Mbit/sn).
+func h264Bitrate(quality, w, h int) int {
+	base := 3_000_000
+	switch {
+	case quality <= 45:
+		base = 1_500_000
+	case quality >= 80:
+		base = 6_000_000
+	}
+	return int(float64(base) * float64(w*h) / (1920 * 1080))
+}
+
+// encodeH264 kareyi H.264 ile kodlayıp gönderir. Ekran değişmediyse yalnızca imleç güncellenir.
+// sent: bir mesaj gönderildi mi. err: kodlayıcı kullanılamıyor (JPEG'e dönülmeli).
+func (s *session) encodeH264(hs *h264State, j frameJob, seq *uint32, lastCX, lastCY *int, force bool) (bool, error) {
+	defer func() {
+		select {
+		case s.spare <- j.buf:
+		default:
+		}
+	}()
+	if s.rec != nil && time.Since(s.recLast) >= time.Second/rec.FPS {
+		s.recLast = time.Now()
+		s.rec.SetBGRA(j.buf, j.w, j.h)
+	}
+	if hs.enc == nil || hs.w != j.w || hs.h != j.h {
+		hs.close()
+		e, err := win.NewH264Encoder(j.w, j.h, 30, h264Bitrate(j.quality, j.w, j.h))
+		if err != nil {
+			return false, err
+		}
+		hs.enc, hs.w, hs.h, hs.quality = e, j.w, j.h, j.quality
+		force = true
+	}
+	if j.quality != hs.quality {
+		hs.quality = j.quality
+		hs.enc.SetBitrate(h264Bitrate(j.quality, j.w, j.h))
+	}
+	key := force || j.reset
+	if !key && hs.prev != nil && bytes.Equal(hs.prev, j.buf) {
+		if j.cx == *lastCX && j.cy == *lastCY {
+			return false, nil
+		}
+		// yalnızca imleç hareket etti: karosuz JPEG çerçevesiyle imleci gönder
+		*lastCX, *lastCY = j.cx, j.cy
+		*seq++
+		s.inflight.Add(1)
+		s.fps.onSend(*seq)
+		if err := s.send(proto.EncodeVideo(*seq, hs.enc.W, hs.enc.H, j.cx, j.cy, nil)); err != nil {
+			s.cancel()
+		}
+		return true, nil
+	}
+	data, isKey, err := hs.enc.EncodeBGRA(j.buf, j.w, key)
+	if err != nil {
+		return false, err
+	}
+	if cap(hs.prev) < len(j.buf) {
+		hs.prev = make([]byte, len(j.buf))
+	}
+	hs.prev = hs.prev[:len(j.buf)]
+	copy(hs.prev, j.buf)
+	if len(data) == 0 {
+		return false, nil
+	}
+	*lastCX, *lastCY = j.cx, j.cy
+	*seq++
+	s.inflight.Add(1)
+	s.fps.onSend(*seq)
+	if err := s.send(proto.EncodeVideoH264(*seq, hs.enc.W, hs.enc.H, j.cx, j.cy, isKey, data)); err != nil {
+		s.cancel()
+	}
+	return true, nil
+}
+
+// setInfo ekran bilgisini (masaüstü iş parçacığından) günceller ve gönderir; kodlayıcı adı korunur.
+func (s *session) setInfo(i proto.Info) {
+	s.infoMu.Lock()
+	i.Codec = s.info.Codec
+	s.info = i
+	s.infoMu.Unlock()
+	s.sendJSON(proto.TInfo, i)
+}
+
+// setCodecName kodlayıcı değişince (kodlama iş parçacığından) ekran bilgisini yeniden gönderir.
+func (s *session) setCodecName(c string) {
+	s.infoMu.Lock()
+	s.info.Codec = c
+	i := s.info
+	s.infoMu.Unlock()
+	if i.Screens != nil {
+		s.sendJSON(proto.TInfo, i)
+	}
 }

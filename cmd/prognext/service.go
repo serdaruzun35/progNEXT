@@ -112,6 +112,13 @@ func runAgentService(ctx context.Context) {
 	}
 	var lock agent.Lockout
 	a := &agent.Agent{Cfg: cfg, Service: true, Handle: agent.ServiceHandler(&lock)}
+	if !cfg.Policy.NoDirect { // doğrudan (P2P) bağlantılar: servis kabul eder, yardımcıya köprüler
+		if d, err := agent.ListenDirect(agent.DefaultDirectPort); err == nil {
+			a.Direct = d
+		} else {
+			log.Printf("doğrudan bağlantı dinlenemiyor: %v", err)
+		}
+	}
 	write := func(online bool, e error) {
 		// kalıcı parola başka süreçten değişmiş olabilir
 		if c2, err := agent.LoadConfig(agent.ServiceConfigPath()); err == nil {
@@ -385,6 +392,7 @@ func runService(args []string) {
 				fail("servis kurulamadı: %v", err)
 			}
 		}
+		firewallRule(true)
 		if err := s.Start(); err != nil {
 			fail("servis başlatılamadı: %v", err)
 		}
@@ -403,6 +411,7 @@ func runService(args []string) {
 		} else if !*all {
 			fail("servis kurulu değil")
 		}
+		firewallRule(false)
 		os.Remove(agent.StatusPath())
 		log.Printf("servis kaldırıldı")
 		if !*all {
@@ -507,5 +516,21 @@ func runService(args []string) {
 	default:
 		fmt.Println("kullanım: service install|uninstall|password|set-server|run")
 		os.Exit(2)
+	}
+}
+
+// firewallRule doğrudan (P2P) bağlantılar için Windows Güvenlik Duvarı'nda yalnızca özel ve etki
+// alanı ağlarında (genel ağlarda değil) gelen TCP 21118-21127 kuralını ekler / kaldırır.
+func firewallRule(add bool) {
+	const name = "ProgNEXT doğrudan bağlantı (P2P)"
+	exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name="+name).Run()
+	if !add {
+		return
+	}
+	exe := filepath.Join(installDir(), "ProgNEXT.exe") // servisin çalıştırdığı kopya
+	port := fmt.Sprintf("%d-%d", agent.DefaultDirectPort, agent.DefaultDirectPort+9)
+	if out, err := exec.Command("netsh", "advfirewall", "firewall", "add", "rule", "name="+name, "dir=in", "action=allow",
+		"program="+exe, "protocol=TCP", "localport="+port, "profile=private,domain").CombinedOutput(); err != nil {
+		log.Printf("güvenlik duvarı kuralı eklenemedi: %v %s", err, out)
 	}
 }

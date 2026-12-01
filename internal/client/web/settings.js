@@ -108,7 +108,7 @@
           check("Uyarlanabilir Bit Hızı (kare hızını bağlantı hızına göre ayarla)", P.fps === 0, v => { P.fps = v ? 0 : 15; saveClient({ fps: P.fps }); render(); }),
           check("Başlangıçta yazılım güncellemesini kontrol et", !o.no_update_check, v => setOpt("no_update_check", !v)),
           check("Otomatik güncelleme", o.auto_update, v => setOpt("auto_update", v)),
-          check("DirectX kullanarak ekran görüntüsü al", false, null, { soon: true }),
+          check("DirectX kullanarak ekran görüntüsü al", !S.pol.no_dxgi, v => setPolNow("no_dxgi", !v)),
           check("TCP delik açmayı etkinleştir", false, null, { soon: true }),
           check("UDP delik açmayı etkinleştir", false, null, { soon: true }),
           check("IPv6 P2P bağlantısını etkinleştir", false, null, { soon: true }),
@@ -177,7 +177,7 @@
         card("Güvenlik",
           check("RDP oturum paylaşımını etkinleştir (gözetimsiz serviste Uzak Masaüstü oturumlarına bağlanılabilir)", p.allow_rdp, v => setPol("allow_rdp", v)),
           check("Yerel Ağ Keşfine İzin Verme", false, null, { soon: true }),
-          check("Doğrudan IP Erişimini Etkinleştir", false, null, { soon: true }),
+          check("Doğrudan IP Erişimini Etkinleştir (aynı ağdan P2P bağlantı, TCP 21118)", !p.no_direct, v => setPol("no_direct", !v)),
           check("IP Beyaz Listeyi Kullan", (p.ip_whitelist || []).length > 0, v => { S.pol.ip_whitelist = v ? (S.pol.ip_whitelist.length ? S.pol.ip_whitelist : []) : []; S.showIP = v; S.polDirty = true; render(); }),
           (S.showIP || (p.ip_whitelist || []).length) ? h("div", { class: "indent" }, ipBox) : "",
           check("İzinli ID listesini kullan", false, null, { soon: true }),
@@ -200,7 +200,11 @@
         field("Vekil sunucu", P.proxy, "socks5://10.0.0.1:1080  veya  http://vekil:3128", (v) => saveClient({ proxy: v }).then(() => load()),
           { mono: true, note: "Boş bırakılırsa doğrudan bağlanılır. Kullanıcı adı/parola gerekiyorsa: socks5://kullanici:parola@host:port" }),
         h("div", { class: "sitem" }, icon("link", "lg"), h("b", { class: "grow" }, "WebSocket'i kullan"),
-          h("label", { class: "switch on dis", "data-tip": "ProgNEXT her zaman WebSocket + TLS kullanır (tek port, güvenlik duvarı dostu)" }, h("span", {}))))];
+          h("label", { class: "switch on dis", "data-tip": "ProgNEXT her zaman WebSocket + TLS kullanır (tek port, güvenlik duvarı dostu)" }, h("span", {}))),
+        h("div", { class: "sitem" }, icon("zap", "lg"), h("b", {}, "Doğrudan bağlantı (P2P)")),
+        check("Mümkünse doğrudan bağlan (aynı ağdaki bilgisayarlara röle yerine)", !P.opt.no_p2p, v => { P.opt.no_p2p = !v; saveClient({ opt: P.opt }); }),
+        h("p", { class: "muted small-text" }, "Karşı taraf aynı yerel ağdaysa (veya VPN / port yönlendirmesiyle erişilebiliyorsa) görüntü sunucu üzerinden değil doğrudan gider; daha hızlıdır ve sunucuya yük bindirmez. Bağlantı yine uçtan uca şifrelidir, parola ve sunucu kayıtları aynen geçerlidir. Doğrudan bağlanılamazsa kendiliğinden röle kullanılır.")),
+      ];
     },
 
     goruntule() {
@@ -223,9 +227,11 @@
         card("Varsayılan Kare Hızı (FPS)", h("select", { class: "fullsel", onchange: (e) => { P.fps = +e.target.value; saveClient({ fps: P.fps }); } },
           ...[[0, "Otomatik — bağlantı hızına göre (önerilen)"], [5, "5 kare/sn"], [10, "10 kare/sn"], [15, "15 kare/sn"], [20, "20 kare/sn"], [30, "30 kare/sn"]]
             .map(([v, t]) => { const op = h("option", { value: v }, t); if (P.fps === v) op.selected = true; return op; }))),
-        card("Varsayılan Kodlayıcı", radios("codec", "auto", [
-          { v: "auto", label: "Otomatik" }, { v: "vp8", label: "VP8", soon: true }, { v: "vp9", label: "VP9", soon: true },
-          { v: "av1", label: "AV1", soon: true }, { v: "h264", label: "H264", soon: true }, { v: "h265", label: "H265", soon: true }], () => {})),
+        card("Varsayılan Kodlayıcı", radios("codec", o.codec || "", [
+          { v: "", label: "Otomatik" }, { v: "h264", label: "H264" }, { v: "jpeg", label: "JPEG" },
+          { v: "vp8", label: "VP8", soon: true }, { v: "vp9", label: "VP9", soon: true }, { v: "av1", label: "AV1", soon: true }, { v: "h265", label: "H265", soon: true }],
+          v => setOpt("codec", v)),
+          h("p", { class: "muted small-text" }, "Otomatik ve H264: karşı taraf ve bu bilgisayar destekliyorsa H.264 video kullanılır (çok daha az bant genişliği); desteklenmiyorsa veya oturum kaydedilirken JPEG kullanılır.")),
         card("Gizlilik modu", radios("priv", "", [{ v: "1", label: "Mod 1", soon: true }, { v: "2", label: "Mod 2", soon: true }], () => {})),
         card("Diğer Varsayılan Seçenekler",
           check("Görünüm Modu (yalnızca izle, kontrol etme)", o.view_only, v => setOpt("view_only", v)),

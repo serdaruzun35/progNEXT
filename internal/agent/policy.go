@@ -18,6 +18,8 @@ type Policy struct {
 	NoPrivacy   bool `json:"no_privacy,omitempty"`   // gizlilik modu (ekranı karartma)
 	NoTerminal  bool `json:"no_terminal,omitempty"`  // uzak terminal
 	NoAudio     bool `json:"no_audio,omitempty"`     // bilgisayarın sesini karşıya aktarma
+	NoDXGI      bool `json:"no_dxgi,omitempty"`      // ekranı DirectX yerine GDI ile yakala
+	NoDirect    bool `json:"no_direct,omitempty"`    // doğrudan (P2P) bağlantıları kabul etme
 	AllowRDP    bool `json:"allow_rdp,omitempty"`    // RDP oturumlarına bağlanmaya izin ver (gözetimsiz servis)
 
 	RecordIncoming bool `json:"record_incoming,omitempty"` // gelen oturumları bu bilgisayarda kaydet

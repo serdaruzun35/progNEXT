@@ -53,6 +53,13 @@ Lisans Sözleşmesi gösterilir ve onay istenir; onay olmadan kurulmaz. Komut sa
 Metinler: `internal/lisans/LISANS-TR.txt` (esas) ve `LISANS-EN.txt`. Onay zamanı istemci ayar dosyasına
 (`license_accepted`) ve sunucuda `%ProgramData%\ProgNEXT\Sunucu\lisans-onay.txt` dosyasına yazılır.
 
+**Doğrudan bağlantı (P2P):** Karşı bilgisayar aynı yerel ağdaysa (veya VPN / port yönlendirmesiyle erişilebiliyorsa)
+görüntü sunucu yerine doğrudan TCP 21118 (dolu ise 21119-21127) üzerinden gider; olmazsa kendiliğinden röle kullanılır.
+Sunucu yalnızca adresleri ve bir kerelik bileti dağıtır; uçtan uca şifreleme, parola, 2FA ve sunucu kayıtları aynen geçerlidir.
+Gözetimsiz servis kurulurken Windows Güvenlik Duvarı'na yalnızca özel/etki alanı ağları için kural eklenir. Ayarlar → Güvenlik →
+"Doğrudan IP Erişimini Etkinleştir" (gelen) ve Ayarlar → Ağ → "Mümkünse doğrudan bağlan" (giden) ile kapatılabilir.
+Quick Support doğrudan bağlantı kabul etmez (yalnızca röle).
+
 **Dil:** Arayüz Türkçe ve İngilizcedir. İstemcide Ayarlar → Genel → Dil (varsayılan: Windows dili); Web Console'da sol alttaki TR/EN.
 
 **ProgNEXT Quick Support** (`ProgNEXT-QuickSupport.exe`): kurulumsuz, yalnızca ID ve tek seferlik parola gösterir. Destek

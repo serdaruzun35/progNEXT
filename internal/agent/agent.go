@@ -31,12 +31,17 @@ type Incoming struct {
 	Ctl *Control `json:"-"`
 	// Event oturum olayını (ör. dosya aktarımı) sunucunun panel günlüğüne bildirir; nil olabilir.
 	Event func(kind, action, detail string) `json:"-"`
+	// Doğrudan bağlantı bileti ve dinleyici (sunucu bilet verdiyse)
+	DirectToken string          `json:"-"`
+	Direct      *DirectListener `json:"-"`
 }
 
 // Agent sunucuya kalıcı bağlı kalır ve gelen istekleri Handle'a iletir.
 type Agent struct {
 	Cfg     *Config
 	Service bool
+	// Direct nil değilse doğrudan (P2P) bağlantılar kabul edilir; adresleri sunucuya bildirilir.
+	Direct *DirectListener
 
 	// Handle her gelen istek için ayrı goroutine'de çağrılır; kimlik doğrulama sonucunu
 	// report ile (bir kez) sunucuya bildirir.
@@ -90,7 +95,7 @@ func (a *Agent) Run(ctx context.Context) {
 }
 
 func (a *Agent) once(ctx context.Context) error {
-	c, id, err := register(ctx, a.Cfg, a.Service)
+	c, id, err := register(ctx, a.Cfg, a.Service, a.Direct)
 	if err != nil {
 		return err
 	}
@@ -112,6 +117,9 @@ func (a *Agent) once(ctx context.Context) error {
 			continue
 		}
 		in := Incoming{Session: m.Session, Token: m.Token, ClientIP: m.ClientIP, ClientName: m.ClientName, ClientUser: m.ClientUser, WTS: m.WTS}
+		if a.Direct != nil && m.DirectToken != "" {
+			in.Direct, in.DirectToken = a.Direct, m.DirectToken
+		}
 		go func() {
 			var once sync.Once
 			report := func(ok bool, reason string) {
@@ -144,7 +152,7 @@ func DialRelay(ctx context.Context, cfg *Config, session, token string) (*netx.C
 }
 
 // register sunucuya cihaz olarak bağlanır, imzayla kimliğini kanıtlar ve ID'yi alır.
-func register(ctx context.Context, cfg *Config, service bool) (*websocket.Conn, string, error) {
+func register(ctx context.Context, cfg *Config, service bool, direct *DirectListener) (*websocket.Conn, string, error) {
 	srv := netx.Server{Addr: cfg.Server, Pin: cfg.Pin, Proxy: cfg.Proxy}
 	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	conn, err := srv.Dial(dctx, srvproto.PathDevice, nil, nil)
@@ -173,6 +181,9 @@ func register(ctx context.Context, cfg *Config, service bool) (*websocket.Conn, 
 		Version:  proto.Version,
 		Service:  service,
 	}
+	if direct != nil {
+		hello.Direct = direct.Candidates()
+	}
 	if err := wsjson.Write(ctx, c, hello); err != nil {
 		return fail(err)
 	}
@@ -194,7 +205,7 @@ func register(ctx context.Context, cfg *Config, service bool) (*websocket.Conn, 
 func ChangeID(ctx context.Context, cfg *Config, service bool, newID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	c, _, err := register(ctx, cfg, service)
+	c, _, err := register(ctx, cfg, service, nil)
 	if err != nil {
 		return err
 	}

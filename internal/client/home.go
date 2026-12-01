@@ -35,6 +35,8 @@ type Home struct {
 	// Quit bu süreci kapatır (kaldırmadan sonra; main ayarlar).
 	Quit func()
 	upd  updState
+	// direct doğrudan (P2P) bağlantı dinleyicisi (nil: kapalı)
+	direct *agent.DirectListener
 
 	mu        sync.Mutex
 	agentCfg  *agent.Config
@@ -153,6 +155,19 @@ func (h *Home) startAgent() {
 	h.mu.Unlock()
 
 	a := &agent.Agent{Cfg: cfg}
+	// Doğrudan (P2P) bağlantı dinleyicisi: süreç başına bir kez açılır; ayarla kapatılabilir
+	if !cfg.Policy.NoDirect {
+		h.mu.Lock()
+		if h.direct == nil {
+			if d, err := agent.ListenDirect(agent.DefaultDirectPort); err == nil {
+				h.direct = d
+			} else {
+				log.Printf("doğrudan bağlantı dinlenemiyor: %v", err)
+			}
+		}
+		a.Direct = h.direct
+		h.mu.Unlock()
+	}
 	a.OnStatus = func(id string, online bool, err error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()

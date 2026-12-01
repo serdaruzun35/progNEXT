@@ -56,7 +56,7 @@ type waveFormatEx struct {
 }
 
 // comObj bir COM nesnesi; ilk alanı sanal tabloyu (işlev işaretçileri dizisi) gösterir.
-type comObj struct{ vtbl *[32]uintptr }
+type comObj struct{ vtbl *[256]uintptr }
 
 func (o *comObj) call(idx int, args ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(o.vtbl[idx], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)

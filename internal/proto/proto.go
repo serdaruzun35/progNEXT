@@ -53,10 +53,11 @@ const (
 	TBye           byte = 50 // iki yönlü
 
 	// İkili gövdeli
-	TVideo    byte = 100 // ajan -> istemci
-	TFileData byte = 101 // iki yönlü: xfer u32 | offset u64 | veri
-	TTermOut  byte = 102 // ajan -> istemci: terminal u32 | çıktı
-	TAudio    byte = 103 // ajan -> istemci: hız u32 | kanal u8 | 16 bit PCM
+	TVideo     byte = 100 // ajan -> istemci
+	TFileData  byte = 101 // iki yönlü: xfer u32 | offset u64 | veri
+	TTermOut   byte = 102 // ajan -> istemci: terminal u32 | çıktı
+	TAudio     byte = 103 // ajan -> istemci: hız u32 | kanal u8 | 16 bit PCM
+	TVideoH264 byte = 104 // ajan -> istemci: seq u32 | w u16 | h u16 | cx i16 | cy i16 | bayrak u8 (1=anahtar) | H.264 Annex B
 )
 
 // IsJSON tip numarasının JSON gövdeli olup olmadığını söyler.
@@ -187,7 +188,9 @@ type Auth2FACode struct {
 
 type Info struct {
 	Screens []Screen `json:"screens"`
-	Desktop string   `json:"desktop"` // Default / Winlogon
+	Desktop string   `json:"desktop"`           // Default / Winlogon
+	Capture string   `json:"capture,omitempty"` // ekran yakalama yöntemi: DirectX | GDI
+	Codec   string   `json:"codec,omitempty"`   // görüntü kodlayıcı: H.264 | JPEG
 }
 
 type Mouse struct {
@@ -204,9 +207,10 @@ type Key struct {
 }
 
 type Settings struct {
-	Screen  int `json:"screen"`
-	Quality int `json:"quality"` // 10..95
-	FPS     int `json:"fps"`     // 1..30
+	Screen  int    `json:"screen"`
+	Quality int    `json:"quality"`         // 10..95
+	FPS     int    `json:"fps"`             // 1..30
+	Codec   string `json:"codec,omitempty"` // "h264" (izleyici çözebiliyorsa) | "jpeg" / boş
 }
 
 type FrameAck struct {
@@ -416,4 +420,25 @@ func DecodeVideoHeader(body []byte) (VideoHeader, error) {
 		CY:        int(int16(le.Uint16(body[10:]))),
 		TileCount: int(le.Uint16(body[12:])),
 	}, nil
+}
+
+// H264HeaderLen TVideoH264 gövdesindeki başlık uzunluğu.
+const H264HeaderLen = 4 + 2 + 2 + 2 + 2 + 1
+
+// EncodeVideoH264 H.264 kare çerçevesi.
+func EncodeVideoH264(seq uint32, w, h, cx, cy int, key bool, data []byte) []byte {
+	out := make([]byte, 1+H264HeaderLen+len(data))
+	out[0] = TVideoH264
+	p := out[1:]
+	le := binary.LittleEndian
+	le.PutUint32(p[0:], seq)
+	le.PutUint16(p[4:], uint16(w))
+	le.PutUint16(p[6:], uint16(h))
+	le.PutUint16(p[8:], uint16(int16(cx)))
+	le.PutUint16(p[10:], uint16(int16(cy)))
+	if key {
+		p[12] = 1
+	}
+	copy(p[H264HeaderLen:], data)
+	return out
 }
