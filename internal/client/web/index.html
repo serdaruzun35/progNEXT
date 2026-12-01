@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProgNEXT</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="home">
+  <div class="left">
+    <div class="brand"><img src="logo.svg" alt="" width="34" height="34"><span>Prog<span class="next">NEXT</span></span></div>
+    <div class="card">
+      <div class="row"><h2 class="grow" style="margin:0">Bu bilgisayar</h2><span id="modeBadge" class="badge"></span></div>
+      <div class="muted" style="margin-top:10px">ID</div>
+      <div class="row"><div id="myId" class="bigid grow">— — —</div><button class="icon" id="copyId" title="Kopyala">⧉</button></div>
+      <div id="tempBox">
+        <div class="muted">Geçici parola</div>
+        <div class="row"><div id="tempPw" class="pw grow">—</div>
+          <button class="icon" id="copyPw" title="Kopyala">⧉</button>
+          <button class="icon" id="newPw" title="Yeni parola">⟳</button></div>
+      </div>
+      <div id="permBox" class="hidden">
+        <div class="muted">Gözetimsiz erişim açık. Kalıcı parola ile bağlanılır.</div>
+      </div>
+      <div class="statusline"><span id="statusDot" class="dot"></span><span id="statusText">Başlatılıyor…</span></div>
+      <div id="trustBox" class="notice bad hidden">
+        Sunucu sertifikası doğrulanamadı. Parmak izi:<br><code id="trustFp" class="mono" style="word-break:break-all"></code><br>
+        Sunucu yönetim panelindeki parmak iziyle aynıysa güvenin.
+        <div class="row" style="margin-top:8px"><button id="trustBtn" class="small">Bu sunucuya güven</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Gözetimsiz erişim</h2>
+      <p class="muted" id="svcText" style="margin:0 0 10px">Kurulursa bu bilgisayara kimse başında yokken de, oturum açma ve UAC ekranları dahil bağlanılabilir.</p>
+      <div class="row wrap">
+        <button id="svcInstall" class="small">Kur…</button>
+        <button id="svcPass" class="small ghost hidden">Kalıcı parolayı değiştir…</button>
+        <button id="svcRemove" class="small ghost hidden">Kaldır</button>
+      </div>
+    </div>
+
+    <div class="card" id="sessBox" style="display:none">
+      <h2>Bu bilgisayara bağlı olanlar</h2>
+      <div id="sessList"></div>
+    </div>
+    <div class="grow"></div>
+    <div class="row muted" style="font-size:12px"><span id="ver"></span><button class="icon" id="updCheck" style="font-size:12px">Güncellemeleri denetle</button><span class="grow"></span><button class="icon" id="openSettings">⚙ Ayarlar</button></div>
+  </div>
+
+  <div class="right">
+    <div class="card incoming hidden" id="updBox">
+      <div class="row wrap">
+        <span class="grow"><b>Yeni sürüm hazır: <span id="updVer"></span></b> <span class="muted">(şu an <span id="updCur"></span>)</span></span>
+        <button id="updBtn">Güncelle</button>
+      </div>
+      <p id="updErr" class="err" style="margin:8px 0 0"></p>
+    </div>
+    <form class="card" id="connectForm">
+      <h2>Uzak bilgisayara bağlan</h2>
+      <div class="row wrap" style="align-items:flex-end">
+        <div style="flex:1 1 200px"><label>Uzak ID</label><input id="rid" class="mono" placeholder="123 456 789" autocomplete="off"></div>
+        <div style="flex:1 1 200px"><label>Parola</label><input id="rpw" type="password" autocomplete="off"></div>
+        <button type="submit" style="height:38px">Bağlan</button>
+      </div>
+      <p id="connErr" class="err" style="margin:8px 0 0"></p>
+    </form>
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:260px">
+      <div class="tabs">
+        <button data-tab="recent" class="active">Son bağlantılar</button>
+        <button data-tab="book">Adres defteri</button>
+        <span class="grow"></span>
+        <input id="search" placeholder="Ara" style="width:180px; padding:5px 9px">
+      </div>
+      <div id="listRecent" class="list"></div>
+      <div id="listBook" class="list hidden"></div>
+    </div>
+  </div>
+</div>
+
+<dialog id="settingsDlg">
+  <form id="settingsForm" method="dialog">
+    <h1 style="margin-bottom:8px">Ayarlar</h1>
+    <label>Sunucu adresi</label>
+    <input name="server" placeholder="sunucu.firma.com:8443" class="mono">
+    <label>Sunucu sertifika parmak izi <span class="muted">(kendi imzalı sertifikada)</span></label>
+    <input name="pin" class="mono" placeholder="AB:CD:…">
+    <label>Bu bilgisayarın görünen adı</label>
+    <input name="client_name">
+    <label class="inline"><input type="checkbox" name="confirm"> Gelen bağlantılarda onay iste (geçici parola modunda)</label>
+    <p id="setMsg" class="warn"></p>
+    <div class="row"><button value="save">Kaydet</button><button value="cancel" class="ghost" formnovalidate>Kapat</button></div>
+    <hr style="border:0; border-top:1px solid var(--line); margin:18px 0">
+    <h2>Sunucu hesabı (adres defteri)</h2>
+    <div id="loginBox">
+      <div class="row"><input id="luser" placeholder="Kullanıcı adı"><input id="lpass" type="password" placeholder="Parola"></div>
+      <div class="row" style="margin-top:8px"><button type="button" id="loginBtn" class="small">Giriş yap</button><span id="loginMsg" class="err"></span></div>
+    </div>
+    <div id="logoutBox" class="row hidden"><span class="grow">Giriş yapıldı: <b id="loggedUser"></b></span><button type="button" id="logoutBtn" class="small ghost">Çıkış</button></div>
+    <hr style="border:0; border-top:1px solid var(--line); margin:18px 0">
+    <button type="button" id="forgetBtn" class="small ghost">Bilinen cihaz anahtarlarını temizle</button>
+  </form>
+</dialog>
+
+<dialog id="passDlg">
+  <form id="passForm" method="dialog">
+    <h1 id="passTitle">Gözetimsiz erişimi kur</h1>
+    <p class="muted">Kalıcı parola en az 8 karakter olmalı. Windows yönetici izni isteyecektir.</p>
+    <label>Kalıcı parola</label><input name="p1" type="password" minlength="8" required>
+    <label>Tekrar</label><input name="p2" type="password" minlength="8" required>
+    <p id="passErr" class="err"></p>
+    <div class="row"><button value="ok">Devam</button><button value="cancel" class="ghost" formnovalidate>Vazgeç</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirmDlg" class="incoming">
+  <h1>Gelen bağlantı isteği</h1>
+  <p><b id="cfName"></b> <span class="muted" id="cfInfo"></span> bu bilgisayarı görmek ve kontrol etmek istiyor.</p>
+  <div class="row"><button id="cfAccept">Kabul et</button><button id="cfReject" class="danger">Reddet</button></div>
+</dialog>
+
+<script src="home.js"></script>
+</body>
+</html>

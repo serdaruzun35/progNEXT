@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProgNEXT</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="viewer">
+  <div class="toolbar">
+    <img src="logo.svg" alt="" width="22" height="22" style="display:block"><b id="title">Bağlanıyor…</b>
+    <span id="desk" class="badge hidden"></span>
+    <span class="sep"></span>
+    <select id="screenSel" title="Ekran"></select>
+    <select id="qualSel" title="Görüntü kalitesi">
+      <option value="40">Düşük kalite</option><option value="65" selected>Dengeli</option><option value="85">Yüksek kalite</option>
+    </select>
+    <select id="fpsSel" title="Kare hızı">
+      <option value="5">5 fps</option><option value="15" selected>15 fps</option><option value="30">30 fps</option>
+    </select>
+    <select id="scaleSel" title="Ölçek">
+      <option value="fit">Sığdır</option><option value="actual">Gerçek boyut</option>
+    </select>
+    <span class="sep"></span>
+    <button class="small ghost" id="cadBtn" title="Ctrl+Alt+Del gönder">Ctrl+Alt+Del</button>
+    <button class="small ghost" id="clipBtn" title="Pano eşitleme">📋 Pano: açık</button>
+    <button class="small ghost" id="filesBtn">📁 Dosyalar</button>
+    <span class="grow"></span>
+    <span id="stats" class="muted" style="font-size:12px"></span>
+    <button class="small danger" id="closeBtn">Bağlantıyı kes</button>
+  </div>
+  <div class="stage" id="stage" tabindex="0">
+    <canvas id="screen" width="1" height="1"></canvas>
+    <svg id="rcursor" viewBox="0 0 14 20"><path d="M1 1 L1 16 L5 12 L8 19 L10 18 L7 11 L12 11 Z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>
+    <div class="overlay" id="overlay"><div class="spinner" id="spin"></div><div id="ovText">Bağlanıyor…</div>
+      <button id="ovClose" class="hidden">Pencereyi kapat</button></div>
+
+    <div class="files hidden" id="files">
+      <div class="toolbar"><b>Dosya aktarımı</b><span class="grow"></span><button class="small ghost" id="filesClose">Kapat</button></div>
+      <div class="panes">
+        <div class="pane" id="paneLocal">
+          <div class="head"><b>Bu bilgisayar</b><button class="icon up">↑</button><input class="path mono"><button class="icon reload">⟳</button></div>
+          <div class="rows"></div>
+          <div class="head"><button class="small ghost mk">Yeni klasör</button><button class="small ghost del">Sil</button></div>
+        </div>
+        <div class="mid">
+          <button id="sendBtn" title="Seçilenleri uzağa gönder">Gönder →</button>
+          <button id="recvBtn" title="Seçilenleri buraya indir">← İndir</button>
+        </div>
+        <div class="pane" id="paneRemote">
+          <div class="head"><b>Uzak bilgisayar</b><button class="icon up">↑</button><input class="path mono"><button class="icon reload">⟳</button></div>
+          <div class="rows"></div>
+          <div class="head"><button class="small ghost mk">Yeni klasör</button><button class="small ghost del">Sil</button></div>
+        </div>
+      </div>
+      <div class="xfers" id="xfers"></div>
+    </div>
+  </div>
+</div>
+<script src="view.js"></script>
+</body>
+</html>

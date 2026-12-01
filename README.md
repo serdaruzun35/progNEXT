@@ -1,0 +1,99 @@
+# ProgNEXT
+
+Kendi sunucunuzda çalışan, açık kaynak uzak masaüstü sistemi (Windows). Go ile yazıldı.
+
+| Dosya | Görev |
+|---|---|
+| `ProgNEXTSunucu.exe` | Kayıt, eşleştirme, röle ve web yönetim paneli (tek port, varsayılan **8443**) |
+| `ProgNEXT.exe` | İstemci + ajan: başka bilgisayara bağlanır, bu bilgisayarı paylaşır, gözetimsiz erişim servisini kurar |
+
+## Güvenlik özeti
+- Tüm trafik TLS içinde; istemci/ajan sunucu sertifikasını **parmak izi ile sabitler**.
+- Oturum **uçtan uca şifreli** (X25519 + ChaCha20-Poly1305, ajan kimliği Ed25519 ile imzalı). Sunucu görüntüyü, tuşları, dosyaları ve parolayı göremez.
+- Parola Argon2id ile türetilir, oturuma bağlı HMAC kanıtı gönderilir. 10 dakikada 5 hatalı denemede 5 dakika kilit.
+- İstemci bağlandığı cihazın kimlik anahtarını hatırlar; değişirse bağlantıyı reddeder.
+- Gözetimsiz modda ayar dosyası `%ProgramData%\ProgNEXT\Ajan` altında yalnızca SYSTEM/Yöneticiler tarafından okunabilir; servis exe'si `Program Files\ProgNEXT` altına kopyalanır.
+
+## 1. Sunucu kurulumu (Windows Server)
+1. `ProgNEXTSunucu.exe` dosyasını örn. `C:\ProgNEXT\` altına kopyalayın.
+2. Yönetici komut isteminde:
+   ```
+   ProgNEXTSunucu.exe install
+   ```
+   Servis kurulur, başlatılır ve güvenlik duvarında 8443/TCP açılır.
+3. İlk yönetici parolası: `%ProgramData%\ProgNEXT\Sunucu\ilk-yonetici-parolasi.txt`
+4. Paneli açın: `https://SUNUCU:8443` (kendi imzalı sertifika uyarısını geçin) → giriş yapın, parolayı değiştirin, dosyayı silin.
+5. **Ayarlar** sayfasındaki sertifika parmak izini not alın (istemcilere girilecek).
+
+Ayarlar: `%ProgramData%\ProgNEXT\Sunucu\sunucu.json`
+```json
+{ "listen": ":8443", "cert_file": "", "key_file": "", "extra_hosts": ["uzak.firma.com", "85.1.2.3"] }
+```
+`extra_hosts` ilk sertifika üretiminde eklenir (değiştirirseniz `sunucu.crt/key` silip servisi yeniden başlatın). Kendi (ör. Let's Encrypt) sertifikanızı `cert_file`/`key_file` ile verebilirsiniz; o zaman istemcide parmak izi gerekmez.
+
+Diğer komutlar: `uninstall`, `start`, `stop`, `restart`, `reset-admin`. Günlük: `%ProgramData%\ProgNEXT\Sunucu\sunucu.log`.
+İnternetten erişim için modem/güvenlik duvarında 8443/TCP'yi sunucuya yönlendirin.
+
+## 2. İstemci / paylaşım
+1. `ProgNEXT.exe`'yi çalıştırın → **⚙ Ayarlar**: sunucu adresi (`uzak.firma.com:8443`) ve parmak izi. Parmak izi boş bırakılırsa ilk bağlantıda gösterilir, panelle karşılaştırıp "güven" deyin.
+2. Sol tarafta bu bilgisayarın **ID**'si ve **geçici parolası** görünür (program açıkken geçerli).
+3. Bağlanmak için sağda uzak ID + parola → **Bağlan**. Her bağlantı ayrı pencerede açılır.
+   Araç çubuğu: ekran seçimi, kalite, fps, sığdır/gerçek boyut, Ctrl+Alt+Del, pano eşitleme, **Dosyalar** (iki bölmeli, kaldığı yerden devam eden aktarım).
+4. Ayarlar'dan panel kullanıcısıyla giriş yapılırsa **Adres defteri** sekmesinde cihazlar ve çevrimiçi durumları listelenir.
+
+## 3. Gözetimsiz erişim (kimse başında değilken)
+`ProgNEXT.exe` → **Gözetimsiz erişim → Kur…** → kalıcı parola → UAC onayı.
+Servis (`ProgNEXTAjan`, SYSTEM) kurulur; oturum açma ekranı, kilit ekranı ve UAC pencereleri de görüntülenip kontrol edilebilir.
+Komut satırından (yönetici, toplu kurulum için):
+```
+ProgNEXT.exe service install --server uzak.firma.com:8443 --pin <PARMAK_IZI> --password <KALICI_PAROLA>
+ProgNEXT.exe service password --password <YENI>
+ProgNEXT.exe service uninstall           (yalnızca servis; ayarlar ve ID korunur)
+ProgNEXT.exe service uninstall --tumu    (tümünü temizle)
+```
+`--tumu` (veya `--all`): servisle birlikte `%ProgramData%\ProgNEXT` (kalıcı parola, cihaz kimliği, günlükler),
+`Program Files\ProgNEXT` ve — kurulum tarafından ayarlandıysa — `SoftwareSASGeneration` kayıt defteri değeri silinir.
+Yeniden kurulumda bilgisayar yeni bir ID alır; eski ID'yi panelden silebilirsiniz. Kullanıcıların kendi
+`%APPDATA%\ProgNEXT` istemci ayarlarına dokunulmaz. Ana penceredeki **Kaldır** düğmesi de bu seçeneği sorar.
+Günlükler: `%ProgramData%\ProgNEXT\Ajan\servis.log`, `yardimci.log`.
+
+## 4. Güncelleme (tek tıkla)
+1. Depo kökündeki `VERSION` dosyasını artırın (ör. `0.2.1` → `0.2.2`) ve derleyin. `dist\ProgNEXT-<sürüm>.pnu` oluşur.
+2. Yönetim paneli → **Güncelleme** → `.pnu` dosyasını seçip **Yükle ve yayımla**.
+3. Açık ProgNEXT pencerelerinde **"Yeni sürüm hazır → Güncelle"** çıkar: tek tıkla indirir, doğrular, kendini değiştirir ve yeniden açılır (ID, ayarlar korunur). Pencere 30 dakikada bir, ayrıca "Güncellemeleri denetle" ile denetler.
+4. **Gözetimsiz servisler**, paneldeki "otomatik kursun" seçeneği açıksa (varsayılan açık) saatte bir denetler ve kendilerini günceller; servis birkaç saniyede yeniden bağlanır. Elle hemen tetiklemek için (yönetici): `ProgNEXT.exe service update`.
+5. Panelde **Cihazlardaki sürümler** hangi cihazların güncellemeyi beklediğini gösterir.
+
+**İmza:** Paketler derleme makinesindeki `%USERPROFILE%\.prognext\guncelleme-imza.key` ile imzalanır; açık anahtar exe'lere gömülür. İstemciler imzası ve SHA-256'sı doğrulanmayan programı kurmaz — sunucu ele geçirilse bile sahte sürüm dağıtılamaz.
+⚠️ **Bu anahtar dosyasını güvenli bir yere yedekleyin.** Kaybolursa yeni anahtarla derlenen sürümleri eski istemciler kabul etmez; her cihaza bir kez elle kurulum gerekir. Anahtarı sunucuya veya istemcilere kopyalamayın.
+Program `Program Files` gibi yazılamayan bir klasörden çalışıyorsa pencere kendini güncelleyemez (servis yine kendini günceller).
+
+## Derleme
+```
+powershell -ExecutionPolicy Bypass -File tools\build.ps1
+```
+Çıktılar `dist\` altına: `ProgNEXT.exe`, `ProgNEXTSunucu.exe`, `ProgNEXT-<sürüm>.pnu`, `pnimza.exe` (imza aracı). Gereken: Go 1.27+. CGO gerekmez.
+İlk derlemede imza anahtarı yoksa otomatik üretilir.
+
+Testler: `go test ./...` — `internal/itest` gerçek ekran yakalamayla sunucu+ajan+istemciyi uçtan uca dener (masaüstü oturumu gerekir).
+
+## Bilinen sınırlar (v0.1)
+- Tüm trafik sunucu üzerinden aktarılır (P2P/NAT delme yok) → hız sunucu bant genişliğine bağlıdır.
+- Görüntü: değişen 64×64 karolar JPEG olarak gönderilir (GDI yakalama). Yavaş hatlarda H.264 daha verimli olurdu.
+- Dosya aktarımında klasörler henüz desteklenmiyor (çoklu dosya seçilebilir).
+- Gözetimsiz modda bağlanılan bilgisayarın ekranında "bağlantı var" bildirimi gösterilmiyor (kurulumsuz modda pencerede görünür ve kesilebilir).
+- Ses aktarımı yok. Yalnızca etkin konsol oturumu (RDP oturumları değil).
+- Exe'ler imzasız; SmartScreen/Defender uyarısı verebilir.
+
+## Proje yapısı
+```
+cmd/prognext   ProgNEXT.exe (istemci + ajan + servis)
+cmd/server     ProgNEXTSunucu.exe
+internal/e2e   uçtan uca şifreleme ve parola kanıtı
+internal/proto oturum mesajları      internal/srvproto  sunucu mesajları
+internal/server sunucu, veritabanı (SQLite), panel (web/)
+internal/agent ajan: sunucu bağlantısı, oturum, servis/yardımcı süreç
+internal/client istemci: ana pencere, görüntüleyici, arayüz (web/)
+internal/win   Win32: ekran yakalama, giriş, pano, oturumda süreç başlatma
+internal/codec karo farkı + JPEG     internal/filexfer  dosya aktarımı
+```

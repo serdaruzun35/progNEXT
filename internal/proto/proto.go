@@ -1,0 +1,281 @@
+// Package proto, uçtan uca şifreli oturum içinde taşınan mesaj tiplerini tanımlar.
+// Her mesaj: 1 bayt tip + gövde. Kontrol mesajlarının gövdesi JSON, video ve dosya
+// verisi ikili (binary) gövdedir.
+package proto
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+)
+
+// Version derleme sırasında -ldflags "-X prognext/internal/proto.Version=x.y.z" ile ayarlanır.
+var Version = "0.0.0-gelistirme"
+
+// Mesaj tipleri
+const (
+	// JSON gövdeli
+	TAuthChallenge byte = 1  // ajan -> istemci
+	TAuthResponse  byte = 2  // istemci -> ajan
+	TAuthResult    byte = 3  // ajan -> istemci
+	TMouse         byte = 10 // istemci -> ajan
+	TKey           byte = 11 // istemci -> ajan
+	TSettings      byte = 12 // istemci -> ajan (monitör, kalite, fps)
+	TFrameAck      byte = 13 // istemci -> ajan
+	TCtrlAltDel    byte = 14 // istemci -> ajan
+	TRefresh       byte = 15 // istemci -> ajan (tam kare iste)
+	TClipText      byte = 20 // iki yönlü
+	TFileList      byte = 30 // istemci -> ajan
+	TFileListResp  byte = 31 // ajan -> istemci
+	TFileGet       byte = 32 // istemci -> ajan (indirme başlat)
+	TFilePut       byte = 33 // istemci -> ajan (yükleme başlat)
+	TFileEnd       byte = 35 // iki yönlü (aktarım bitti)
+	TFileResult    byte = 36 // iki yönlü (sonuç)
+	TFileOp        byte = 37 // istemci -> ajan (mkdir, delete, rename)
+	TFileCancel    byte = 38 // iki yönlü
+	TInfo          byte = 40 // ajan -> istemci (ekranlar vb.)
+	TBye           byte = 50 // iki yönlü
+
+	// İkili gövdeli
+	TVideo    byte = 100 // ajan -> istemci
+	TFileData byte = 101 // iki yönlü: xfer u32 | offset u64 | veri
+)
+
+// IsJSON tip numarasının JSON gövdeli olup olmadığını söyler.
+func IsJSON(t byte) bool { return t < 100 }
+
+type AuthChallenge struct {
+	Salts    [][]byte `json:"salts"`
+	ArgonT   uint32   `json:"argon_t"`
+	ArgonM   uint32   `json:"argon_m"` // KiB
+	ArgonP   uint8    `json:"argon_p"`
+	Hostname string   `json:"hostname"`
+	Version  string   `json:"version"`
+}
+
+type AuthResponse struct {
+	Proofs     [][]byte `json:"proofs"`
+	ClientName string   `json:"client_name"`
+	ClientUser string   `json:"client_user"`
+}
+
+type Screen struct {
+	Index   int    `json:"index"`
+	Name    string `json:"name"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	W       int    `json:"w"`
+	H       int    `json:"h"`
+	Primary bool   `json:"primary"`
+}
+
+type AuthResult struct {
+	OK      bool     `json:"ok"`
+	Error   string   `json:"error,omitempty"`
+	Screens []Screen `json:"screens,omitempty"`
+	Service bool     `json:"service"` // gözetimsiz (servis) modunda mı
+}
+
+type Info struct {
+	Screens []Screen `json:"screens"`
+	Desktop string   `json:"desktop"` // Default / Winlogon
+}
+
+type Mouse struct {
+	X       int `json:"x"` // monitöre göre piksel
+	Y       int `json:"y"`
+	Buttons int `json:"b"` // bit0 sol, bit1 sağ, bit2 orta
+	WheelY  int `json:"wy,omitempty"`
+	WheelX  int `json:"wx,omitempty"`
+}
+
+type Key struct {
+	Code string `json:"code"` // KeyboardEvent.code
+	Down bool   `json:"down"`
+}
+
+type Settings struct {
+	Screen  int `json:"screen"`
+	Quality int `json:"quality"` // 10..95
+	FPS     int `json:"fps"`     // 1..30
+}
+
+type FrameAck struct {
+	Seq uint32 `json:"seq"`
+}
+
+type ClipText struct {
+	Text string `json:"text"`
+}
+
+type FileEntry struct {
+	Name  string `json:"name"`
+	Dir   bool   `json:"dir"`
+	Size  int64  `json:"size"`
+	MTime int64  `json:"mtime"`
+}
+
+type FileList struct {
+	Req  uint32 `json:"req"`
+	Path string `json:"path"`
+}
+
+type FileListResp struct {
+	Req     uint32      `json:"req"`
+	Path    string      `json:"path"`
+	Entries []FileEntry `json:"entries"`
+	Error   string      `json:"error,omitempty"`
+}
+
+type FileGet struct {
+	Xfer   uint32 `json:"xfer"`
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+}
+
+type FilePut struct {
+	Xfer   uint32 `json:"xfer"`
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	Offset int64  `json:"offset"` // devam ettirme için
+}
+
+type FileEnd struct {
+	Xfer   uint32 `json:"xfer"`
+	Size   int64  `json:"size"`
+	SHA256 []byte `json:"sha256,omitempty"` // tüm dosyanın özeti
+	Error  string `json:"error,omitempty"`
+}
+
+type FileResult struct {
+	Xfer   uint32 `json:"xfer"`
+	OK     bool   `json:"ok"`
+	Error  string `json:"error,omitempty"`
+	Offset int64  `json:"offset,omitempty"` // FilePut yanıtı: kaldığı yer
+}
+
+type FileOp struct {
+	Req  uint32 `json:"req"`
+	Op   string `json:"op"` // mkdir | delete | rename
+	Path string `json:"path"`
+	To   string `json:"to,omitempty"`
+}
+
+type FileCancel struct {
+	Xfer uint32 `json:"xfer"`
+}
+
+type Bye struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// Encode bir JSON mesajı çerçeveler.
+func Encode(t byte, v any) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 1+len(b))
+	out[0] = t
+	copy(out[1:], b)
+	return out, nil
+}
+
+// MustEncode hata vermeyecek tipler için.
+func MustEncode(t byte, v any) []byte {
+	b, err := Encode(t, v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+var ErrShort = errors.New("proto: kısa mesaj")
+
+// Split tip ve gövdeyi ayırır.
+func Split(msg []byte) (byte, []byte, error) {
+	if len(msg) < 1 {
+		return 0, nil, ErrShort
+	}
+	return msg[0], msg[1:], nil
+}
+
+// FileData çerçevesi
+func EncodeFileData(xfer uint32, offset int64, data []byte) []byte {
+	out := make([]byte, 1+4+8+len(data))
+	out[0] = TFileData
+	binary.LittleEndian.PutUint32(out[1:], xfer)
+	binary.LittleEndian.PutUint64(out[5:], uint64(offset))
+	copy(out[13:], data)
+	return out
+}
+
+func DecodeFileData(body []byte) (xfer uint32, offset int64, data []byte, err error) {
+	if len(body) < 12 {
+		return 0, 0, nil, ErrShort
+	}
+	return binary.LittleEndian.Uint32(body), int64(binary.LittleEndian.Uint64(body[4:])), body[12:], nil
+}
+
+// Video çerçevesi:
+//
+//	seq u32 | ekranW u16 | ekranH u16 | imleçX i16 | imleçY i16 | karoSayısı u16 |
+//	her karo: x u16 | y u16 | w u16 | h u16 | len u32 | jpeg
+const VideoHeaderLen = 4 + 2 + 2 + 2 + 2 + 2
+const TileHeaderLen = 2 + 2 + 2 + 2 + 4
+
+type Tile struct {
+	X, Y, W, H int
+	JPEG       []byte
+}
+
+func EncodeVideo(seq uint32, sw, sh, cx, cy int, tiles []Tile) []byte {
+	n := 1 + VideoHeaderLen
+	for _, t := range tiles {
+		n += TileHeaderLen + len(t.JPEG)
+	}
+	out := make([]byte, n)
+	out[0] = TVideo
+	p := out[1:]
+	le := binary.LittleEndian
+	le.PutUint32(p[0:], seq)
+	le.PutUint16(p[4:], uint16(sw))
+	le.PutUint16(p[6:], uint16(sh))
+	le.PutUint16(p[8:], uint16(int16(cx)))
+	le.PutUint16(p[10:], uint16(int16(cy)))
+	le.PutUint16(p[12:], uint16(len(tiles)))
+	off := VideoHeaderLen
+	for _, t := range tiles {
+		le.PutUint16(p[off:], uint16(t.X))
+		le.PutUint16(p[off+2:], uint16(t.Y))
+		le.PutUint16(p[off+4:], uint16(t.W))
+		le.PutUint16(p[off+6:], uint16(t.H))
+		le.PutUint32(p[off+8:], uint32(len(t.JPEG)))
+		off += TileHeaderLen
+		copy(p[off:], t.JPEG)
+		off += len(t.JPEG)
+	}
+	return out
+}
+
+type VideoHeader struct {
+	Seq        uint32
+	SW, SH     int
+	CX, CY     int
+	TileCount  int
+}
+
+func DecodeVideoHeader(body []byte) (VideoHeader, error) {
+	if len(body) < VideoHeaderLen {
+		return VideoHeader{}, ErrShort
+	}
+	le := binary.LittleEndian
+	return VideoHeader{
+		Seq:       le.Uint32(body),
+		SW:        int(le.Uint16(body[4:])),
+		SH:        int(le.Uint16(body[6:])),
+		CX:        int(int16(le.Uint16(body[8:]))),
+		CY:        int(int16(le.Uint16(body[10:]))),
+		TileCount: int(le.Uint16(body[12:])),
+	}, nil
+}
