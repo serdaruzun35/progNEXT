@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -291,7 +292,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	select {
-	case dc.send <- srvproto.Msg{Type: "incoming", Session: sid, Token: p.token, ClientIP: ip, ClientName: clientName, ClientUser: username}:
+	case dc.send <- srvproto.Msg{Type: "incoming", Session: sid, Token: p.token, ClientIP: ip, ClientName: clientName, ClientUser: username, WTS: wtsParam(r)}:
 	case <-time.After(5 * time.Second):
 		s.DB.LogStatus(p.logID, "hata", "cihaza ulaşılamadı")
 		c.Close(websocket.StatusTryAgainLater, "cihaza ulaşılamadı")
@@ -457,4 +458,13 @@ func (s *Server) changeID(dev *Device, dc *deviceConn, newID string) error {
 	s.online[newID] = dc
 	dc.id, dev.ID = newID, newID
 	return nil
+}
+
+// wtsParam istemcinin istediği Windows oturum numarası (?wts=).
+func wtsParam(r *http.Request) uint32 {
+	n, err := strconv.ParseUint(r.URL.Query().Get("wts"), 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(n)
 }

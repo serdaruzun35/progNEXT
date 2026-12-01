@@ -16,6 +16,7 @@
     <span id="desk" class="badge hidden" data-tip="Güvenli masaüstü" data-tipsub="Uzak bilgisayarda oturum açma, kilit veya UAC ekranı açık"></span>
     <span class="sep"></span>
     <!-- Seçimler: renkli ikon düğmesi + açılır menü (asıl <select>'ler gizli, değerleri onlarda tutulur) -->
+    <button class="tb c-sky hidden" id="sessBtn" data-menu="sessSel" data-tip="Windows oturumu" data-tipsub="Bu bilgisayardaki konsol veya Uzak Masaüstü (RDP) oturumlarından birine geçin"><svg class="ic"><use href="#i-user"/></svg></button>
     <button class="tb c-blue" data-menu="screenSel" data-tip="Ekran" data-tipsub="Bakılacak monitörü seçin"><svg class="ic"><use href="#i-monitor"/></svg></button>
     <button class="tb c-purple" data-menu="qualSel" data-tip="Görüntü kalitesi" data-tipsub="Yüksek kalite daha çok bant genişliği kullanır"><svg class="ic"><use href="#i-image"/></svg></button>
     <button class="tb c-teal" data-menu="scaleSel" data-tip="Ölçek" data-tipsub="Gerçek boyutta fareyi kenara götürerek gezinin"><svg class="ic"><use href="#i-scale"/></svg></button>
@@ -23,12 +24,15 @@
     <button class="tb c-orange" id="cadBtn" data-tip="Ctrl+Alt+Del" data-tipsub="Kilit / oturum açma ekranı için güvenlik tuşlarını gönderir"><svg class="ic"><use href="#i-keyboard"/></svg></button>
     <button class="tb c-green" id="clipBtn" data-tip="Pano eşitleme: açık" data-tipsub="Kopyalanan metin ve dosyalar (Ctrl+C / Ctrl+V) iki bilgisayar arasında paylaşılır. Tıklayın: kapat"><svg class="ic"><use href="#i-clipboard"/></svg></button>
     <button class="tb c-yellow" id="filesBtn" data-tip="Dosyalar" data-tipsub="İki bilgisayar arasında dosya gönder / indir"><svg class="ic"><use href="#i-folder"/></svg></button>
+    <button class="tb c-lime" id="termBtn" data-tip="Terminal" data-tipsub="Uzak bilgisayarda PowerShell veya Komut İstemi çalıştırır"><svg class="ic"><use href="#i-terminal"/></svg></button>
     <span class="sep"></span>
+    <button class="tb c-indigo" id="privBtn" data-tip="Gizlilik modu" data-tipsub="Uzak bilgisayarın ekranını karartır; siz görmeye devam edersiniz. Tıklayın: aç"><svg class="ic"><use href="#i-eye-off"/></svg></button>
     <button class="tb c-red" id="recBtn" data-tip="Oturumu kaydet" data-tipsub="Uzak ekranı video (AVI) olarak kaydeder. Tıklayın: başlat"><svg class="ic"><use href="#i-rec"/></svg></button>
     <button class="tb c-pink" id="blockBtn" data-tip="Kullanıcı girişini engelle" data-tipsub="Uzak bilgisayardaki kişinin klavye ve faresini kilitler. Tıklayın: engelle"><svg class="ic"><use href="#i-lock"/></svg></button>
     <button class="tb c-sky" id="restartBtn" data-tip="Uzak bilgisayarı yeniden başlat" data-tipsub="Bilgisayar yeniden başlar; açıldığında kendiliğinden yeniden bağlanılır"><svg class="ic"><use href="#i-refresh"/></svg></button>
     <div class="hidden">
       <select id="screenSel"></select>
+      <select id="sessSel"></select>
       <select id="qualSel"><option value="40">Düşük</option><option value="65" selected>Dengeli</option><option value="85">Yüksek</option></select>
       <select id="scaleSel"><option value="fit">Sığdır</option><option value="actual">Gerçek boyut</option></select>
     </div>
@@ -52,6 +56,16 @@
       <svg class="ic"><use href="#i-clipboard"/></svg>
       <div class="grow"><div id="toastText"></div><progress id="toastBar" max="100" class="hidden"></progress></div>
       <button class="icon" id="toastClose" data-tip="Kapat"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="files term hidden" id="term">
+      <div class="toolbar"><svg class="ic"><use href="#i-terminal"/></svg><b>Terminal</b><span id="termUser" class="muted small-text"></span>
+        <span class="grow"></span>
+        <select id="termShell" class="fullsel" style="width:auto"><option value="powershell">PowerShell</option><option value="cmd">Komut İstemi</option></select>
+        <button class="small ghost" id="termNew"><svg class="ic"><use href="#i-refresh"/></svg>Yeni oturum</button>
+        <button class="small ghost" id="termClose"><svg class="ic"><use href="#i-x"/></svg>Kapat</button></div>
+      <pre id="termOut" class="termout"></pre>
+      <form id="termForm" class="termin"><span class="mono">&gt;</span><input id="termIn" class="mono" autocomplete="off" spellcheck="false" placeholder="Komut yazıp Enter'a basın (↑/↓ geçmiş)"><button type="submit" class="small"><svg class="ic"><use href="#i-arrow-right"/></svg>Gönder</button></form>
     </div>
 
     <div class="files hidden" id="files">

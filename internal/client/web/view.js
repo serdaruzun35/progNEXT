@@ -65,7 +65,11 @@ function connect() {
         $("#code2fa").value = ""; $("#code2fa").focus();
         break;
       case "rec": setRec(m.on); break;
+      case "termout": termWrite(m.id, m.data); break;
+      case "sessions": setSessions(m.list || []); break;
+      case "term": onTermEvent(m); break;
       case "rstatus":
+        setPrivacy(!!m.privacy);
         blocked = !!m.block_input;
         $("#blockBtn").classList.toggle("on", blocked);
         $("#blockBtn").dataset.tip = blocked ? "Kullanıcı girişi engelli" : "Kullanıcı girişini engelle";
@@ -161,6 +165,8 @@ function applyOptions(o, p, clipStart) {
   $("#recBtn").classList.toggle("hidden", p.record === false);
   $("#blockBtn").classList.toggle("hidden", !p.block_input || viewOnly());
   $("#restartBtn").classList.toggle("hidden", !p.restart);
+  $("#termBtn").classList.toggle("hidden", !p.terminal || !!o.view_only);
+  $("#privBtn").classList.toggle("hidden", !p.privacy || viewOnly());
   canvas.style.cursor = viewOnly() ? "default" : "";
   if (viewOnly()) $("#title").textContent += o.view_only ? "  ·  Görünüm modu" : "  ·  Karşı taraf kontrole izin vermiyor";
   clipOn = clipStart;
@@ -254,7 +260,7 @@ canvas.addEventListener("wheel", (e) => {
 // ---- Klavye ----
 const down = new Set();
 function keyEv(e, isDown) {
-  if (!connected || !$("#files").classList.contains("hidden") || document.querySelector(".pop")) return;
+  if (!connected || !$("#files").classList.contains("hidden") || !$("#term").classList.contains("hidden") || document.querySelector(".pop")) return;
   if (viewOnly()) return;
   if (document.activeElement && document.activeElement.tagName === "SELECT") return;
   e.preventDefault();
@@ -440,3 +446,76 @@ function autoReconnect() {
   }, 15000);
 }
 function stopAutoReconnect() { if (reconTimer) clearInterval(reconTimer); reconTimer = null; }
+
+// ---- Gizlilik modu ----
+let privacyOn = false;
+function setPrivacy(on) {
+  privacyOn = on;
+  $("#privBtn").classList.toggle("on", on);
+  $("#privBtn").dataset.tip = on ? "Gizlilik modu açık" : "Gizlilik modu";
+  $("#privBtn").dataset.tipsub = "Uzak bilgisayarın ekranını karartır; siz görmeye devam edersiniz. Tıklayın: " + (on ? "kapat" : "aç");
+  refreshTip($("#privBtn"));
+}
+$("#privBtn").addEventListener("click", () => send({ t: "privacy", on: !privacyOn }));
+
+// ---- Terminal ----
+let termId = 0, termNext = 1, termHist = [], termHistPos = 0;
+const termOut = $("#termOut");
+function termWrite(id, text) {
+  if (id !== termId) return;
+  const atEnd = termOut.scrollTop + termOut.clientHeight >= termOut.scrollHeight - 8;
+  termOut.append(document.createTextNode(text.replace(/\r\n/g, "\n")));
+  if (termOut.textContent.length > 400000) termOut.textContent = termOut.textContent.slice(-300000);
+  if (atEnd) termOut.scrollTop = termOut.scrollHeight;
+}
+function termStart() {
+  if (termId) send({ t: "term_close", id: termId });
+  termId = termNext++;
+  termOut.textContent = "";
+  $("#termUser").textContent = " · başlatılıyor…";
+  send({ t: "term_open", id: termId, shell: $("#termShell").value });
+}
+function onTermEvent(m) {
+  if (m.id !== termId) return;
+  if (m.error) { termOut.append(document.createTextNode("\n[Hata] " + m.error + "\n")); $("#termUser").textContent = ""; termId = 0; return; }
+  if (m.opened) { $("#termUser").textContent = m.user ? " · " + m.user : ""; $("#termIn").focus(); }
+  if (m.exited) { termOut.append(document.createTextNode("\n[Oturum sona erdi]\n")); $("#termUser").textContent = ""; termId = 0; }
+}
+$("#termBtn").addEventListener("click", () => {
+  $("#term").classList.remove("hidden");
+  if (!termId) termStart();
+  setTimeout(() => $("#termIn").focus(), 50);
+});
+$("#termClose").addEventListener("click", () => { $("#term").classList.add("hidden"); stage.focus(); });
+$("#termNew").addEventListener("click", termStart);
+$("#termShell").addEventListener("change", termStart);
+$("#termForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const line = $("#termIn").value;
+  if (!termId) termStart();
+  if (line.trim()) { termHist.push(line); if (termHist.length > 200) termHist.shift(); }
+  termHistPos = termHist.length;
+  termWrite(termId, line + "\n");
+  send({ t: "term_input", id: termId, data: line + "\r\n" });
+  $("#termIn").value = "";
+});
+$("#termIn").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp" && termHistPos > 0) { termHistPos--; e.target.value = termHist[termHistPos]; e.preventDefault(); }
+  else if (e.key === "ArrowDown") { termHistPos = Math.min(termHist.length, termHistPos + 1); e.target.value = termHist[termHistPos] || ""; e.preventDefault(); }
+});
+
+// ---- Windows oturumları (konsol / RDP) ----
+let curSession = 0;
+function setSessions(list) {
+  const sel = $("#sessSel"); sel.replaceChildren();
+  for (const x of list) {
+    sel.append(el("option", { value: x.id }, `${x.user} — ${x.name === "Console" ? "Konsol" : x.name}`));
+    if (x.current) curSession = x.id;
+  }
+  sel.value = String(curSession);
+  $("#sessBtn").classList.toggle("hidden", list.length < 2);
+}
+$("#sessSel").addEventListener("change", (e) => {
+  const id = +e.target.value;
+  if (id && id !== curSession) { overlay("Oturum değiştiriliyor…"); send({ t: "switch_session", id }); }
+});

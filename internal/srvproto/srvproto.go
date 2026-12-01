@@ -34,6 +34,7 @@ type Msg struct {
 	ClientIP   string `json:"client_ip,omitempty"`
 	ClientName string `json:"client_name,omitempty"`
 	ClientUser string `json:"client_user,omitempty"`
+	WTS        uint32 `json:"wts,omitempty"` // istenen Windows oturumu (RDP); 0 = konsol
 	OK         bool   `json:"ok,omitempty"`
 	Error      string `json:"error,omitempty"`
 }

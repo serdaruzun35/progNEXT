@@ -112,6 +112,16 @@ func ServiceHandler(lock *Lockout) func(context.Context, Incoming, func(bool, st
 			return
 		}
 		sess := win.ActiveConsoleSession()
+		// RDP oturumu istendiyse ve ayarlarda izin varsa o oturumda başlat
+		if in.WTS != 0 && in.WTS != sess {
+			if cfg, err := LoadConfig(ServiceConfigPath()); err == nil && cfg.Policy.AllowRDP {
+				for _, si := range win.ListSessions() {
+					if si.ID == in.WTS && si.Active {
+						sess = in.WTS
+					}
+				}
+			}
+		}
 		if sess == 0xFFFFFFFF {
 			report(false, "etkin oturum yok")
 			return

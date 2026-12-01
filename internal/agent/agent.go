@@ -26,6 +26,7 @@ type Incoming struct {
 	ClientIP   string
 	ClientName string
 	ClientUser string
+	WTS        uint32 // istenen Windows oturumu (0 = etkin konsol)
 }
 
 // Agent sunucuya kalıcı bağlı kalır ve gelen istekleri Handle'a iletir.
@@ -106,7 +107,7 @@ func (a *Agent) once(ctx context.Context) error {
 		if m.Type != "incoming" {
 			continue
 		}
-		in := Incoming{Session: m.Session, Token: m.Token, ClientIP: m.ClientIP, ClientName: m.ClientName, ClientUser: m.ClientUser}
+		in := Incoming{Session: m.Session, Token: m.Token, ClientIP: m.ClientIP, ClientName: m.ClientName, ClientUser: m.ClientUser, WTS: m.WTS}
 		go func() {
 			var once sync.Once
 			report := func(ok bool, reason string) {

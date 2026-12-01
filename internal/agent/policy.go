@@ -15,6 +15,9 @@ type Policy struct {
 	NoRestart   bool `json:"no_restart,omitempty"`   // uzaktan yeniden başlatma
 	NoRecord    bool `json:"no_record,omitempty"`    // karşı tarafın oturumu kaydetmesi
 	NoBlock     bool `json:"no_block,omitempty"`     // karşı tarafın yerel klavye/fareyi engellemesi
+	NoPrivacy   bool `json:"no_privacy,omitempty"`   // gizlilik modu (ekranı karartma)
+	NoTerminal  bool `json:"no_terminal,omitempty"`  // uzak terminal
+	AllowRDP    bool `json:"allow_rdp,omitempty"`    // RDP oturumlarına bağlanmaya izin ver (gözetimsiz servis)
 
 	RecordIncoming bool `json:"record_incoming,omitempty"` // gelen oturumları bu bilgisayarda kaydet
 	TwoFA          bool `json:"two_fa,omitempty"`          // iki faktörlü doğrulama açık (sır ayrı saklanır)

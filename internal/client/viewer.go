@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +34,7 @@ import (
 type Viewer struct {
 	Cfg      *Config
 	TargetID string
+	WTS      uint32 // istenen Windows oturumu (RDP); 0 = konsol
 	Password string
 
 	ch       *e2e.Channel
@@ -177,7 +180,11 @@ func (v *Viewer) connect() error {
 	}
 	h.Set("X-Client-Name", cfg.ClientName)
 	dctx, cancel := context.WithTimeout(v.ctx, 20*time.Second)
-	conn, err := srv.Dial(dctx, srvproto.PathConnect, url.Values{"target": {v.TargetID}}, h)
+	q := url.Values{"target": {v.TargetID}}
+	if v.WTS != 0 {
+		q.Set("wts", strconv.FormatUint(uint64(v.WTS), 10))
+	}
+	conn, err := srv.Dial(dctx, srvproto.PathConnect, q, h)
 	cancel()
 	if err != nil {
 		return err
@@ -391,7 +398,22 @@ func (v *Viewer) readLoop() error {
 		case proto.TStatus:
 			var st proto.Status
 			if json.Unmarshal(body, &st) == nil {
-				v.toUI(uiMsg{"t": "rstatus", "block_input": st.BlockInput, "error": st.Error})
+				v.toUI(uiMsg{"t": "rstatus", "block_input": st.BlockInput, "privacy": st.Privacy, "error": st.Error})
+			}
+		case proto.TTermOut:
+			if len(body) >= 4 {
+				id := binary.LittleEndian.Uint32(body)
+				v.toUI(uiMsg{"t": "termout", "id": id, "data": strings.ToValidUTF8(string(body[4:]), "?")})
+			}
+		case proto.TTermEvent:
+			var e proto.TermEvent
+			if json.Unmarshal(body, &e) == nil {
+				v.toUI(uiMsg{"t": "term", "id": e.ID, "opened": e.Opened, "exited": e.Exited, "user": e.User, "error": e.Error})
+			}
+		case proto.TSessions:
+			var ss proto.Sessions
+			if json.Unmarshal(body, &ss) == nil {
+				v.toUI(uiMsg{"t": "sessions", "list": ss.List})
 			}
 		case proto.TBye:
 			var b proto.Bye
@@ -459,6 +481,8 @@ type uiCmd struct {
 	Req     uint32 `json:"req"`
 	ID      uint32 `json:"id"`
 	Remote  string `json:"remote"`
+	Shell   string `json:"shell"`
+	Data    string `json:"data"`
 	Local   string `json:"local"`
 }
 
@@ -530,6 +554,20 @@ func (v *Viewer) handleUI(c uiCmd) {
 		if v.perms.BlockInput && !v.opt.ViewOnly {
 			v.sendJSON(proto.TBlockInput, proto.BlockInput{On: c.On})
 		}
+	case "privacy":
+		if v.perms.Privacy {
+			v.sendJSON(proto.TPrivacy, proto.Privacy{On: c.On})
+		}
+	case "term_open":
+		if v.perms.Terminal && !v.opt.ViewOnly {
+			v.sendJSON(proto.TTermOpen, proto.TermOpen{ID: c.ID, Shell: c.Shell})
+		}
+	case "term_input":
+		if v.perms.Terminal && !v.opt.ViewOnly {
+			v.sendJSON(proto.TTermInput, proto.TermInput{ID: c.ID, Data: c.Data})
+		}
+	case "term_close":
+		v.sendJSON(proto.TTermClose, proto.TermClose{ID: c.ID})
 	case "restart":
 		if v.perms.Restart {
 			v.sendJSON(proto.TRestart, struct{}{})
@@ -540,6 +578,14 @@ func (v *Viewer) handleUI(c uiCmd) {
 		} else {
 			v.stopRecording()
 		}
+	case "switch_session":
+		// başka bir Windows oturumuna (RDP) geç: kapat ve o oturumla yeniden bağlan
+		v.WTS = c.ID
+		v.Shutdown()
+		go func() {
+			time.Sleep(500 * time.Millisecond)
+			v.Run(v.parent)
+		}()
 	case "reconnect":
 		if v.ctx == nil || v.ctx.Err() != nil {
 			go v.Run(v.parent)

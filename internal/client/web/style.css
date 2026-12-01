@@ -293,3 +293,12 @@ table.kv td:first-child { color: var(--muted); }
 .twofa p { margin: 0 0 6px; }
 .code6 { width: 120px; font-size: 18px; letter-spacing: .12em; text-align: center; }
 a.plink { color: var(--accent); }
+
+/* ---- Terminal ve gizlilik ---- */
+.c-lime { --c: #84cc16; } .c-indigo { --c: #818cf8; }
+:root[data-theme="light"] .c-lime { --c: #65a30d; } :root[data-theme="light"] .c-indigo { --c: #4f46e5; }
+.term { background: #0c0f14; }
+.termout { flex: 1; margin: 0; padding: 10px 14px; overflow-y: auto; scrollbar-width: none; color: #d6dde8; background: #0c0f14; font: 13px/1.45 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all; user-select: text; }
+.termout::-webkit-scrollbar { display: none; }
+.termin { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.termin input { flex: 1; }

@@ -42,11 +42,18 @@ const (
 	TFileCancel    byte = 38 // iki yönlü
 	TInfo          byte = 40 // ajan -> istemci (ekranlar vb.)
 	TStatus        byte = 41 // ajan -> istemci: oturum durumu (giriş engeli vb.)
+	TPrivacy       byte = 42 // istemci -> ajan: gizlilik modu aç/kapat
+	TTermOpen      byte = 60 // istemci -> ajan: terminal aç
+	TTermInput     byte = 61 // istemci -> ajan: terminale satır gönder
+	TTermClose     byte = 62 // istemci -> ajan: terminali kapat
+	TTermEvent     byte = 63 // ajan -> istemci: terminal açıldı / kapandı / hata
+	TSessions      byte = 64 // ajan -> istemci: bilgisayardaki Windows oturumları (RDP dahil)
 	TBye           byte = 50 // iki yönlü
 
 	// İkili gövdeli
 	TVideo    byte = 100 // ajan -> istemci
 	TFileData byte = 101 // iki yönlü: xfer u32 | offset u64 | veri
+	TTermOut  byte = 102 // ajan -> istemci: terminal u32 | çıktı
 )
 
 // IsJSON tip numarasının JSON gövdeli olup olmadığını söyler.
@@ -93,6 +100,46 @@ type Perms struct {
 	Restart    bool `json:"restart"`
 	Record     bool `json:"record"`
 	BlockInput bool `json:"block_input"`
+	Privacy    bool `json:"privacy"`
+	Terminal   bool `json:"terminal"`
+}
+
+type Privacy struct {
+	On bool `json:"on"`
+}
+
+type TermOpen struct {
+	ID    uint32 `json:"id"`
+	Shell string `json:"shell"` // "powershell" | "cmd"
+}
+
+type TermInput struct {
+	ID   uint32 `json:"id"`
+	Data string `json:"data"`
+}
+
+type TermClose struct {
+	ID uint32 `json:"id"`
+}
+
+type TermEvent struct {
+	ID     uint32 `json:"id"`
+	Opened bool   `json:"opened,omitempty"`
+	Exited bool   `json:"exited,omitempty"`
+	User   string `json:"user,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// WinSession bir Windows oturumu (konsol veya RDP).
+type WinSession struct {
+	ID      uint32 `json:"id"`
+	Name    string `json:"name"` // "Console", "RDP-Tcp#3"
+	User    string `json:"user"`
+	Current bool   `json:"current"`
+}
+
+type Sessions struct {
+	List []WinSession `json:"list"`
 }
 
 type BlockInput struct {
@@ -102,6 +149,7 @@ type BlockInput struct {
 // Status oturum sırasında ajandan gelen durum bildirimi.
 type Status struct {
 	BlockInput bool   `json:"block_input"`
+	Privacy    bool   `json:"privacy"`
 	Error      string `json:"error,omitempty"`
 }
 

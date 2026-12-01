@@ -148,7 +148,8 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 	s.fps = newFPSCtl()
 	mons := win.Monitors()
 	perms := &proto.Perms{Input: !o.Policy.NoInput, Clipboard: !o.Policy.NoClipboard, Files: !o.Policy.NoFiles,
-		Restart: !o.Policy.NoRestart, Record: !o.Policy.NoRecord, BlockInput: !o.Policy.NoBlock && !o.Policy.NoInput}
+		Restart: !o.Policy.NoRestart, Record: !o.Policy.NoRecord, BlockInput: !o.Policy.NoBlock && !o.Policy.NoInput,
+		Privacy: !o.Policy.NoPrivacy, Terminal: !o.Policy.NoTerminal}
 	if o.Policy.RecordIncoming {
 		if p, err := incomingRecordPath(o.Service, o.In.ClientName); err == nil {
 			s.rec = rec.Start(p)
@@ -163,6 +164,18 @@ func RunSession(ctx context.Context, conn *netx.Conn, key ed25519.PrivateKey, o 
 	}
 	if err := ch.Send(ctx, proto.MustEncode(proto.TAuthResult, proto.AuthResult{OK: true, Screens: toScreens(mons), Service: o.Service, Perms: perms})); err != nil {
 		return err
+	}
+	if o.Service && o.Policy.AllowRDP {
+		cur := win.CurrentSession()
+		var list []proto.WinSession
+		for _, si := range win.ListSessions() {
+			if si.Active {
+				list = append(list, proto.WinSession{ID: si.ID, Name: si.Name, User: si.User, Current: si.ID == cur})
+			}
+		}
+		if len(list) > 1 {
+			s.sendJSON(proto.TSessions, proto.Sessions{List: list})
+		}
 	}
 	go s.desktopLoop()
 	if !o.Policy.NoClipboard {
@@ -199,7 +212,9 @@ type session struct {
 	pol       Policy
 	rec       *rec.Recorder // gelen oturum kaydı (Ayarlar → Genel → Kaydediliyor)
 	recLast   time.Time
-	blocked   bool         // yalnızca masaüstü iş parçacığı
+	blocked   bool // yalnızca masaüstü iş parçacığı
+	privacy   win.Privacy
+	terms     terminals
 	lastInput atomic.Int64 // son fare/klavye olayı (UnixNano)
 
 	input    chan func() // masaüstü iş parçacığında çalıştırılacak işler
@@ -247,6 +262,8 @@ func (s *session) readLoop() error {
 	defer s.cancel()
 	defer s.recv.CloseAll()
 	defer s.cleanClipDirs()
+	defer s.privacy.Hide()
+	defer s.termCloseAll()
 	for {
 		m, err := s.ch.Recv(s.ctx)
 		if err != nil {
@@ -411,6 +428,35 @@ func (s *session) readLoop() error {
 					s.sendJSON(proto.TStatus, st)
 				})
 			}
+		case proto.TPrivacy:
+			var pv proto.Privacy
+			if json.Unmarshal(body, &pv) == nil {
+				st := proto.Status{}
+				if pv.On {
+					if err := s.privacy.Show(); err != nil {
+						st.Error = "gizlilik modu açılamadı: " + err.Error()
+					}
+				} else {
+					s.privacy.Hide()
+				}
+				st.Privacy = s.privacy.Active()
+				s.sendJSON(proto.TStatus, st)
+			}
+		case proto.TTermOpen:
+			var o proto.TermOpen
+			if json.Unmarshal(body, &o) == nil {
+				s.termOpen(o) // sıralı: hemen ardından gelen girdi kaybolmasın
+			}
+		case proto.TTermInput:
+			var in proto.TermInput
+			if json.Unmarshal(body, &in) == nil {
+				s.termInput(in)
+			}
+		case proto.TTermClose:
+			var c proto.TermClose
+			if json.Unmarshal(body, &c) == nil {
+				go s.termClose(c.ID)
+			}
 		case proto.TRestart:
 			log.Printf("uzaktan yeniden başlatma isteği")
 			s.sendJSON(proto.TBye, proto.Bye{Reason: "Uzak bilgisayar yeniden başlatılıyor…", Restart: true})
@@ -442,6 +488,20 @@ func (s *session) denied(t byte, body []byte) bool {
 	case proto.TBlockInput:
 		if p.NoBlock || p.NoInput {
 			s.sendJSON(proto.TStatus, proto.Status{Error: "karşı taraf kullanıcı girişini engellemeye izin vermiyor"})
+			return true
+		}
+		return false
+	case proto.TPrivacy:
+		if p.NoPrivacy {
+			s.sendJSON(proto.TStatus, proto.Status{Error: "karşı taraf gizlilik moduna izin vermiyor"})
+			return true
+		}
+		return false
+	case proto.TTermOpen, proto.TTermInput:
+		if p.NoTerminal {
+			var o proto.TermOpen
+			json.Unmarshal(body, &o)
+			s.sendJSON(proto.TTermEvent, proto.TermEvent{ID: o.ID, Error: "karşı taraf terminale izin vermiyor"})
 			return true
 		}
 		return false
